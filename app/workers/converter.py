@@ -11,6 +11,7 @@ from app.utils.pdf_utils import (
 from app.utils.image_utils import open_image, crop_title_block, get_image_dpi
 from app.workers.ocr_engine import ocr_image
 from app.utils.markdown_gen import generate_markdown
+from app.utils.metadata import extract_metadata
 
 RENDER_DPI = 300
 RENDER_DPI_LARGE = 200
@@ -30,8 +31,15 @@ class ConverterThread(QThread):
         output_dir: Path,
         ocr_lang: str,
         copy_originals: bool,
-        update_mode: str,          # "overwrite" | "skip"
+        update_mode: str,
         tesseract_cmd: str | None,
+        user_tags: list[str] | None = None,
+        custom_attrs: dict[str, str] | None = None,
+        ai_endpoint: str = "",
+        ai_key: str = "",
+        ai_model: str = "",
+        ai_auto_tags: bool = False,
+        ai_auto_summary: bool = False,
     ):
         super().__init__()
         self.items = items
@@ -41,6 +49,20 @@ class ConverterThread(QThread):
         self.copy_originals = copy_originals
         self.update_mode = update_mode
         self.tesseract_cmd = tesseract_cmd
+        self.user_tags = user_tags or []
+        self.custom_attrs = custom_attrs or {}
+        self.ai_auto_tags = ai_auto_tags
+        self.ai_auto_summary = ai_auto_summary
+
+        # Create LLM client once – it's stateless and thread-safe
+        self._llm = None
+        if ai_endpoint and (ai_auto_tags or ai_auto_summary):
+            from app.utils.llm import LLMClient
+            self._llm = LLMClient(
+                endpoint=ai_endpoint,
+                api_key=ai_key,
+                model=ai_model or "gpt-4o",
+            )
 
     def run(self):
         total = len(self.items)
@@ -102,7 +124,57 @@ class ConverterThread(QThread):
         if not dest.exists():
             shutil.copy2(item.source_path, dest)
 
-    def _write_md(self, item: FileItem, content: str, ocr_used: bool, pages: int):
+    def _ocr(self, img) -> str:
+        return ocr_image(img, self.ocr_lang, self.tesseract_cmd)
+
+    # ------------------------------------------------------------------ #
+    #  Enrich & write (metadata + AI → frontmatter)
+    # ------------------------------------------------------------------ #
+
+    def _enrich_and_write(self, item: FileItem, content: str, ocr_used: bool, pages: int):
+        """Extract metadata, optionally call LLM, then write the .md file."""
+
+        # 1. Extract source metadata
+        source_meta = extract_metadata(item.source_path, item.file_type.value)
+
+        # 2. AI tags / summary (fire-and-forget on errors)
+        ai_tags: list[str] = []
+        summary = ""
+
+        if self._llm and content.strip() and content.strip() != "*Brak treści tekstowej.*":
+            if self.ai_auto_tags:
+                try:
+                    ai_tags = self._llm.generate_tags(content)
+                    self.log.emit(f"Tagi AI ({item.source_path.name}): {', '.join(ai_tags)}", "info")
+                except Exception as e:
+                    self.log.emit(f"Błąd generowania tagów: {e}", "warn")
+
+            if self.ai_auto_summary:
+                try:
+                    summary = self._llm.generate_summary(content)
+                except Exception as e:
+                    self.log.emit(f"Błąd generowania podsumowania: {e}", "warn")
+
+        # 3. Merge tags: user tags first, then AI tags (no duplicates)
+        all_tags = list(self.user_tags)
+        for t in ai_tags:
+            if t.lower() not in {x.lower() for x in all_tags}:
+                all_tags.append(t)
+
+        # 4. Write
+        self._write_md(
+            item, content, ocr_used=ocr_used, pages=pages,
+            tags=all_tags, metadata=source_meta, custom_attrs=self.custom_attrs,
+            summary=summary,
+        )
+
+    def _write_md(
+        self, item: FileItem, content: str, ocr_used: bool, pages: int,
+        tags: list[str] | None = None,
+        metadata: dict[str, str] | None = None,
+        custom_attrs: dict[str, str] | None = None,
+        summary: str = "",
+    ):
         md_path = self._md_path(item)
         if self.update_mode == "skip" and md_path.exists():
             self.log.emit(f"POMINIĘTO {item.source_path.name}", "warn")
@@ -120,12 +192,13 @@ class ConverterThread(QThread):
             large_format=item.is_large_format,
             attachment_rel=att_rel,
             content=content,
+            tags=tags,
+            metadata=metadata,
+            custom_attrs=custom_attrs,
+            summary=summary,
         )
         md_path.write_text(md, encoding="utf-8")
         self.log.emit(f"OK  {item.source_path.name}", "info")
-
-    def _ocr(self, img) -> str:
-        return ocr_image(img, self.ocr_lang, self.tesseract_cmd)
 
     # ------------------------------------------------------------------ #
     #  Per-item dispatch
@@ -188,7 +261,7 @@ class ConverterThread(QThread):
                 page_sections.append((pi + 1, text))
 
         content = self._join_pages(page_sections)
-        self._write_md(item, content, ocr_used=any_ocr, pages=n)
+        self._enrich_and_write(item, content, ocr_used=any_ocr, pages=n)
 
     # ------------------------------------------------------------------ #
     #  Image
@@ -204,7 +277,7 @@ class ConverterThread(QThread):
             dpi = get_image_dpi(img, default=200)
             img = crop_title_block(img, dpi=dpi)
         content = self._ocr(img)
-        self._write_md(item, content, ocr_used=True, pages=1)
+        self._enrich_and_write(item, content, ocr_used=True, pages=1)
 
     # ------------------------------------------------------------------ #
     #  DOCX
@@ -241,9 +314,9 @@ class ConverterThread(QThread):
                     lines.append(self._docx_table_to_md(table))
 
             content = "\n\n".join(l for l in lines if l)
-            self._write_md(item, content, ocr_used=False, pages=1)
+            self._enrich_and_write(item, content, ocr_used=False, pages=1)
         except Exception as e:
-            self._write_md(item, f"[Błąd konwersji DOCX: {e}]", ocr_used=False, pages=1)
+            self._enrich_and_write(item, f"[Błąd konwersji DOCX: {e}]", ocr_used=False, pages=1)
 
     def _para_to_md(self, para) -> str:
         text = para.text.strip()
@@ -290,9 +363,9 @@ class ConverterThread(QThread):
                         md_rows.append("| " + " | ".join(["---"] * len(cells)) + " |")
                 sections.append(f"## {sheet.title}\n\n" + "\n".join(md_rows))
             content = "\n\n".join(sections)
-            self._write_md(item, content, ocr_used=False, pages=1)
+            self._enrich_and_write(item, content, ocr_used=False, pages=1)
         except Exception as e:
-            self._write_md(item, f"[Błąd konwersji XLSX: {e}]", ocr_used=False, pages=1)
+            self._enrich_and_write(item, f"[Błąd konwersji XLSX: {e}]", ocr_used=False, pages=1)
 
     # ------------------------------------------------------------------ #
     #  PPTX
@@ -301,7 +374,6 @@ class ConverterThread(QThread):
     def _convert_pptx(self, item: FileItem):
         try:
             from pptx import Presentation
-            from pptx.util import Inches, Pt
 
             prs = Presentation(str(item.source_path))
             slides_md = []
@@ -333,7 +405,7 @@ class ConverterThread(QThread):
                         slide_lines.append("\n".join(rows))
                         slide_lines.append("")
 
-                if len(slide_lines) > 1:  # more than just the header
+                if len(slide_lines) > 1:
                     slides_md.append("\n".join(slide_lines))
 
             if not slides_md:
@@ -341,9 +413,9 @@ class ConverterThread(QThread):
             else:
                 content = "\n\n---\n\n".join(slides_md)
 
-            self._write_md(item, content, ocr_used=False, pages=len(prs.slides))
+            self._enrich_and_write(item, content, ocr_used=False, pages=len(prs.slides))
         except Exception as e:
-            self._write_md(item, f"[Błąd konwersji PPTX: {e}]", ocr_used=False, pages=1)
+            self._enrich_and_write(item, f"[Błąd konwersji PPTX: {e}]", ocr_used=False, pages=1)
 
     # ------------------------------------------------------------------ #
     #  Helpers

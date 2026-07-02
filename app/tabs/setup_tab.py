@@ -3,7 +3,9 @@ from pathlib import Path
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox,
     QLabel, QLineEdit, QPushButton, QFileDialog,
-    QComboBox, QCheckBox, QFormLayout,
+    QComboBox, QCheckBox, QFormLayout, QScrollArea,
+    QTableWidget, QTableWidgetItem, QHeaderView,
+    QSizePolicy,
 )
 from PyQt6.QtCore import pyqtSignal, QSettings, Qt
 from PyQt6.QtGui import QDragEnterEvent, QDropEvent
@@ -40,8 +42,20 @@ class SetupTab(QWidget):
         self._build_ui()
         self._load_settings()
 
+    # ------------------------------------------------------------------ #
+    #  UI construction
+    # ------------------------------------------------------------------ #
+
     def _build_ui(self):
-        layout = QVBoxLayout(self)
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+
+        inner = QWidget()
+        layout = QVBoxLayout(inner)
         layout.setSpacing(12)
 
         # --- Source folder ---
@@ -95,6 +109,70 @@ class SetupTab(QWidget):
 
         layout.addWidget(opt_group)
 
+        # --- Tags & Metadata ---
+        tags_group = QGroupBox("Tagi i atrybuty")
+        tags_layout = QVBoxLayout(tags_group)
+
+        # Tags input
+        tags_row = QHBoxLayout()
+        tags_row.addWidget(QLabel("Tagi (po przecinku):"))
+        self.tags_edit = QLineEdit()
+        self.tags_edit.setPlaceholderText("np. faktura, 2024, ważne, projektX")
+        tags_row.addWidget(self.tags_edit)
+        tags_layout.addLayout(tags_row)
+
+        # Custom attributes table
+        attrs_header = QHBoxLayout()
+        attrs_header.addWidget(QLabel("Atrybuty niestandardowe:"))
+        attrs_header.addStretch()
+        self.add_attr_btn = QPushButton("+ Dodaj")
+        self.add_attr_btn.setFixedWidth(80)
+        self.add_attr_btn.clicked.connect(self._add_attr_row)
+        self.del_attr_btn = QPushButton("– Usuń")
+        self.del_attr_btn.setFixedWidth(80)
+        self.del_attr_btn.clicked.connect(self._del_attr_row)
+        attrs_header.addWidget(self.add_attr_btn)
+        attrs_header.addWidget(self.del_attr_btn)
+        tags_layout.addLayout(attrs_header)
+
+        self.attrs_table = QTableWidget(0, 2)
+        self.attrs_table.setHorizontalHeaderLabels(["Klucz", "Wartość"])
+        self.attrs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        self.attrs_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.attrs_table.setColumnWidth(0, 160)
+        self.attrs_table.setMaximumHeight(130)
+        self.attrs_table.verticalHeader().setVisible(False)
+        tags_layout.addWidget(self.attrs_table)
+
+        layout.addWidget(tags_group)
+
+        # --- AI / LLM ---
+        ai_group = QGroupBox("AI / LLM (generowanie tagów i podsumowań)")
+        ai_form = QFormLayout(ai_group)
+
+        self.ai_endpoint_edit = QLineEdit()
+        self.ai_endpoint_edit.setPlaceholderText("https://api.openai.com/v1")
+        ai_form.addRow("API endpoint:", self.ai_endpoint_edit)
+
+        self.ai_key_edit = QLineEdit()
+        self.ai_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.ai_key_edit.setPlaceholderText("sk-... (dla Ollama/LM Studio zostaw puste)")
+        ai_form.addRow("API key:", self.ai_key_edit)
+
+        self.ai_model_edit = QLineEdit()
+        self.ai_model_edit.setPlaceholderText("gpt-4o / llama3 / mistral")
+        ai_form.addRow("Model:", self.ai_model_edit)
+
+        ai_checks = QHBoxLayout()
+        self.ai_tags_cb = QCheckBox("Auto-generuj tagi")
+        self.ai_summary_cb = QCheckBox("Generuj podsumowanie")
+        ai_checks.addWidget(self.ai_tags_cb)
+        ai_checks.addWidget(self.ai_summary_cb)
+        ai_checks.addStretch()
+        ai_form.addRow(ai_checks)
+
+        layout.addWidget(ai_group)
+
         # --- Tesseract path ---
         tess_group = QGroupBox("Ścieżka do Tesseract OCR (opcjonalnie)")
         tess_layout = QHBoxLayout(tess_group)
@@ -124,6 +202,26 @@ class SetupTab(QWidget):
         layout.addLayout(btn_row)
         layout.addStretch()
 
+        scroll.setWidget(inner)
+        outer_layout.addWidget(scroll)
+
+    # ------------------------------------------------------------------ #
+    #  Custom attributes table slots
+    # ------------------------------------------------------------------ #
+
+    def _add_attr_row(self):
+        row = self.attrs_table.rowCount()
+        self.attrs_table.insertRow(row)
+        self.attrs_table.setItem(row, 0, QTableWidgetItem(""))
+        self.attrs_table.setItem(row, 1, QTableWidgetItem(""))
+
+    def _del_attr_row(self):
+        rows = {idx.row() for idx in self.attrs_table.selectedIndexes()}
+        for row in sorted(rows, reverse=True):
+            self.attrs_table.removeRow(row)
+        if not rows and self.attrs_table.rowCount() > 0:
+            self.attrs_table.removeRow(self.attrs_table.rowCount() - 1)
+
     # ------------------------------------------------------------------ #
     #  Settings persistence
     # ------------------------------------------------------------------ #
@@ -144,6 +242,27 @@ class SetupTab(QWidget):
         self.drawing_mode_combo.setCurrentIndex(int(s.value("drawing_mode", "0")))
         self.update_mode_combo.setCurrentIndex(int(s.value("update_mode", "0")))
 
+        # Tags & custom attributes
+        self.tags_edit.setText(s.value("tags", ""))
+
+        # Restore custom attributes
+        attrs_count = int(s.value("custom_attrs_count", "0"))
+        for i in range(attrs_count):
+            key = s.value(f"custom_attr_key_{i}", "")
+            val = s.value(f"custom_attr_val_{i}", "")
+            if key or val:
+                row = self.attrs_table.rowCount()
+                self.attrs_table.insertRow(row)
+                self.attrs_table.setItem(row, 0, QTableWidgetItem(key))
+                self.attrs_table.setItem(row, 1, QTableWidgetItem(val))
+
+        # AI settings
+        self.ai_endpoint_edit.setText(s.value("ai_endpoint", ""))
+        self.ai_key_edit.setText(s.value("ai_key", ""))
+        self.ai_model_edit.setText(s.value("ai_model", ""))
+        self.ai_tags_cb.setChecked(s.value("ai_tags", "false") == "true")
+        self.ai_summary_cb.setChecked(s.value("ai_summary", "false") == "true")
+
     def _save_settings(self):
         s = self._settings
         s.setValue("source_dir", self.src_edit.text().strip())
@@ -153,6 +272,28 @@ class SetupTab(QWidget):
         s.setValue("copy_originals", "true" if self.copy_originals_cb.isChecked() else "false")
         s.setValue("drawing_mode", str(self.drawing_mode_combo.currentIndex()))
         s.setValue("update_mode", str(self.update_mode_combo.currentIndex()))
+
+        # Tags & custom attributes
+        s.setValue("tags", self.tags_edit.text().strip())
+
+        s.setValue("custom_attrs_count", str(self.attrs_table.rowCount()))
+        for i in range(self.attrs_table.rowCount()):
+            key_item = self.attrs_table.item(i, 0)
+            val_item = self.attrs_table.item(i, 1)
+            s.setValue(f"custom_attr_key_{i}", key_item.text().strip() if key_item else "")
+            s.setValue(f"custom_attr_val_{i}", val_item.text().strip() if val_item else "")
+        # Clean up surplus keys from previous saves
+        old_count = int(s.value("custom_attrs_count", "0"))
+        for i in range(self.attrs_table.rowCount(), old_count):
+            s.remove(f"custom_attr_key_{i}")
+            s.remove(f"custom_attr_val_{i}")
+
+        # AI settings
+        s.setValue("ai_endpoint", self.ai_endpoint_edit.text().strip())
+        s.setValue("ai_key", self.ai_key_edit.text().strip())
+        s.setValue("ai_model", self.ai_model_edit.text().strip())
+        s.setValue("ai_tags", "true" if self.ai_tags_cb.isChecked() else "false")
+        s.setValue("ai_summary", "true" if self.ai_summary_cb.isChecked() else "false")
 
     # ------------------------------------------------------------------ #
     #  Browsing
@@ -224,3 +365,44 @@ class SetupTab(QWidget):
     def tesseract_cmd(self) -> str | None:
         t = self.tess_edit.text().strip()
         return t if t else None
+
+    # --- Tags & attributes ---
+
+    def user_tags(self) -> list[str]:
+        """Return the user-entered tags as a clean list."""
+        raw = self.tags_edit.text().strip()
+        if not raw:
+            return []
+        return [t.strip() for t in raw.split(",") if t.strip()]
+
+    def custom_attrs(self) -> dict[str, str]:
+        """Return the custom attributes table as a dict."""
+        result: dict[str, str] = {}
+        for i in range(self.attrs_table.rowCount()):
+            key_item = self.attrs_table.item(i, 0)
+            val_item = self.attrs_table.item(i, 1)
+            key = key_item.text().strip() if key_item else ""
+            val = val_item.text().strip() if val_item else ""
+            if key:
+                result[key] = val
+        return result
+
+    # --- AI settings ---
+
+    def ai_enabled(self) -> bool:
+        return bool(self.ai_endpoint_edit.text().strip())
+
+    def ai_endpoint(self) -> str:
+        return self.ai_endpoint_edit.text().strip()
+
+    def ai_key(self) -> str:
+        return self.ai_key_edit.text().strip()
+
+    def ai_model(self) -> str:
+        return self.ai_model_edit.text().strip()
+
+    def ai_auto_tags(self) -> bool:
+        return self.ai_tags_cb.isChecked()
+
+    def ai_auto_summary(self) -> bool:
+        return self.ai_summary_cb.isChecked()

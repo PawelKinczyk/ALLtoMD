@@ -139,6 +139,13 @@ class MainWindow(QMainWindow):
             copy_originals=self.setup_tab.copy_originals(),
             update_mode=self.setup_tab.update_mode(),
             tesseract_cmd=self.setup_tab.tesseract_cmd(),
+            user_tags=self.setup_tab.user_tags(),
+            custom_attrs=self.setup_tab.custom_attrs(),
+            ai_endpoint=self.setup_tab.ai_endpoint() if self.setup_tab.ai_enabled() else "",
+            ai_key=self.setup_tab.ai_key(),
+            ai_model=self.setup_tab.ai_model(),
+            ai_auto_tags=self.setup_tab.ai_auto_tags(),
+            ai_auto_summary=self.setup_tab.ai_auto_summary(),
         )
         self._converter.progress.connect(self._on_convert_progress)
         self._converter.log.connect(self.progress_tab.append_log)

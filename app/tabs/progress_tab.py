@@ -100,7 +100,7 @@ class ProgressTab(QWidget):
         self.log_edit = QTextEdit()
         self.log_edit.setReadOnly(True)
         self.log_edit.setFontFamily("Consolas")
-        self.log_edit.setMaximumBlockCount(5000)
+        self.log_edit.document().setMaximumBlockCount(5000)
         layout.addWidget(self.log_edit)
 
         # Buttons row 1 – Convert / Cancel
