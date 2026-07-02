@@ -1,0 +1,30 @@
+from dataclasses import dataclass, field
+from pathlib import Path
+from enum import Enum
+
+
+class FileType(Enum):
+    PDF_TEXT = "pdf_text"
+    PDF_SCAN = "pdf_scan"
+    IMAGE = "image"
+    DOCX = "docx"
+    XLSX = "xlsx"
+    OTHER = "other"
+
+
+class DrawingMode(Enum):
+    FULL = "full"
+    RIGHT_SIDE = "right_side"
+    SKIP = "skip"
+
+
+@dataclass
+class FileItem:
+    source_path: Path
+    file_type: FileType
+    is_large_format: bool = False
+    drawing_mode: DrawingMode = DrawingMode.FULL
+    page_count: int = 1
+    size_bytes: int = 0
+    error: str = ""
+    converted: bool = False
