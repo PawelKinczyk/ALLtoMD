@@ -1,5 +1,6 @@
 import shutil
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -13,12 +14,14 @@ from app.utils.markdown_gen import generate_markdown
 
 RENDER_DPI = 300
 RENDER_DPI_LARGE = 200
+MAX_WORKERS = 4
 
 
 class ConverterThread(QThread):
     progress = pyqtSignal(int, int, str)   # current, total, message
     log = pyqtSignal(str, str)             # message, level (info/warn/error)
     finished = pyqtSignal()
+    cancelled = pyqtSignal()
 
     def __init__(
         self,
@@ -41,16 +44,35 @@ class ConverterThread(QThread):
 
     def run(self):
         total = len(self.items)
-        for i, item in enumerate(self.items):
-            self.progress.emit(i + 1, total, item.source_path.name)
-            try:
-                self._convert_item(item)
-                item.converted = True
-            except Exception as e:
-                item.error = str(e)
-                self.log.emit(f"BŁĄD {item.source_path.name}: {e}", "error")
+        completed = 0
+
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+            futures = {}
+            for item in self.items:
+                future = executor.submit(self._convert_item, item)
+                futures[future] = item
+
+            for future in as_completed(futures):
+                if self.isInterruptionRequested():
+                    executor.shutdown(wait=False, cancel_futures=True)
+                    self.cancelled.emit()
+                    return
+
+                item = futures[future]
+                completed += 1
+                try:
+                    future.result()
+                    item.converted = True
+                except Exception as e:
+                    item.error = str(e)
+                    self.log.emit(f"BŁĄD {item.source_path.name}: {e}", "error")
+
+                self.progress.emit(completed, total, item.source_path.name)
+
         self.finished.emit()
 
+    # ------------------------------------------------------------------ #
+    #  Path helpers
     # ------------------------------------------------------------------ #
 
     def _rel(self, path: Path) -> Path:
@@ -106,6 +128,8 @@ class ConverterThread(QThread):
         return ocr_image(img, self.ocr_lang, self.tesseract_cmd)
 
     # ------------------------------------------------------------------ #
+    #  Per-item dispatch
+    # ------------------------------------------------------------------ #
 
     def _convert_item(self, item: FileItem):
         if item.file_type == FileType.OTHER:
@@ -121,12 +145,18 @@ class ConverterThread(QThread):
             self._convert_docx(item)
         elif item.file_type == FileType.XLSX:
             self._convert_xlsx(item)
+        elif item.file_type == FileType.PPTX:
+            self._convert_pptx(item)
 
         if self.copy_originals:
             self._copy_original(item)
 
     def _needs_title_block_crop(self, item: FileItem) -> bool:
         return item.is_large_format and item.drawing_mode == DrawingMode.RIGHT_SIDE
+
+    # ------------------------------------------------------------------ #
+    #  PDF
+    # ------------------------------------------------------------------ #
 
     def _convert_pdf(self, item: FileItem):
         if item.drawing_mode == DrawingMode.SKIP:
@@ -143,13 +173,11 @@ class ConverterThread(QThread):
             pages_text = extract_text_from_pdf(item.source_path)
             for pi, text in enumerate(pages_text):
                 if is_text_garbled(text):
-                    # Fallback to OCR for this page
                     img = render_pdf_page(item.source_path, pi, dpi=RENDER_DPI)
                     text = self._ocr(img)
                     any_ocr = True
                 page_sections.append((pi + 1, text))
         else:
-            # Scan PDF or crop mode: render all pages
             dpi = RENDER_DPI_LARGE if item.is_large_format else RENDER_DPI
             any_ocr = True
             for pi in range(n):
@@ -162,6 +190,10 @@ class ConverterThread(QThread):
         content = self._join_pages(page_sections)
         self._write_md(item, content, ocr_used=any_ocr, pages=n)
 
+    # ------------------------------------------------------------------ #
+    #  Image
+    # ------------------------------------------------------------------ #
+
     def _convert_image(self, item: FileItem):
         if item.drawing_mode == DrawingMode.SKIP:
             if self.copy_originals:
@@ -173,6 +205,10 @@ class ConverterThread(QThread):
             img = crop_title_block(img, dpi=dpi)
         content = self._ocr(img)
         self._write_md(item, content, ocr_used=True, pages=1)
+
+    # ------------------------------------------------------------------ #
+    #  DOCX
+    # ------------------------------------------------------------------ #
 
     def _convert_docx(self, item: FileItem):
         try:
@@ -189,7 +225,6 @@ class ConverterThread(QThread):
             for child in doc.element.body:
                 if isinstance(child, CT_P):
                     para = Paragraph(child, doc)
-                    # Detect explicit page breaks
                     for br in child.iter():
                         tag = br.tag.split('}')[-1] if '}' in br.tag else br.tag
                         if tag == 'br' and br.get(
@@ -234,6 +269,10 @@ class ConverterThread(QThread):
                 rows.append("| " + " | ".join(["---"] * len(cells)) + " |")
         return "\n".join(rows)
 
+    # ------------------------------------------------------------------ #
+    #  XLSX
+    # ------------------------------------------------------------------ #
+
     def _convert_xlsx(self, item: FileItem):
         try:
             import openpyxl
@@ -254,6 +293,61 @@ class ConverterThread(QThread):
             self._write_md(item, content, ocr_used=False, pages=1)
         except Exception as e:
             self._write_md(item, f"[Błąd konwersji XLSX: {e}]", ocr_used=False, pages=1)
+
+    # ------------------------------------------------------------------ #
+    #  PPTX
+    # ------------------------------------------------------------------ #
+
+    def _convert_pptx(self, item: FileItem):
+        try:
+            from pptx import Presentation
+            from pptx.util import Inches, Pt
+
+            prs = Presentation(str(item.source_path))
+            slides_md = []
+
+            for slide_num, slide in enumerate(prs.slides, 1):
+                slide_lines = [f"## Slajd {slide_num}\n"]
+                for shape in slide.shapes:
+                    if shape.has_text_frame:
+                        for para in shape.text_frame.paragraphs:
+                            text = para.text.strip()
+                            if not text:
+                                continue
+                            level = para.level or 0
+                            prefix = "  " * level + "- "
+                            slide_lines.append(f"{prefix}{text}")
+
+                    if shape.has_table:
+                        table = shape.table
+                        slide_lines.append("")
+                        rows = []
+                        for ri, row in enumerate(table.rows):
+                            cells = [
+                                row.cells[ci].text.strip().replace("|", "\\|").replace("\n", " ")
+                                for ci in range(len(row.cells))
+                            ]
+                            rows.append("| " + " | ".join(cells) + " |")
+                            if ri == 0:
+                                rows.append("| " + " | ".join(["---"] * len(cells)) + " |")
+                        slide_lines.append("\n".join(rows))
+                        slide_lines.append("")
+
+                if len(slide_lines) > 1:  # more than just the header
+                    slides_md.append("\n".join(slide_lines))
+
+            if not slides_md:
+                content = "*Prezentacja bez zawartości tekstowej.*"
+            else:
+                content = "\n\n---\n\n".join(slides_md)
+
+            self._write_md(item, content, ocr_used=False, pages=len(prs.slides))
+        except Exception as e:
+            self._write_md(item, f"[Błąd konwersji PPTX: {e}]", ocr_used=False, pages=1)
+
+    # ------------------------------------------------------------------ #
+    #  Helpers
+    # ------------------------------------------------------------------ #
 
     @staticmethod
     def _join_pages(page_sections: list[tuple[int, str]]) -> str:

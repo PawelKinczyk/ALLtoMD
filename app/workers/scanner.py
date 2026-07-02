@@ -11,11 +11,13 @@ IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp", ".webp"}
 PDF_EXT = ".pdf"
 DOCX_EXT = ".docx"
 XLSX_EXT = ".xlsx"
+PPTX_EXT = ".pptx"
 
 
 class ScannerThread(QThread):
     progress = pyqtSignal(str)
     finished = pyqtSignal(list)
+    cancelled = pyqtSignal()
 
     def __init__(self, source_dir: Path):
         super().__init__()
@@ -27,6 +29,9 @@ class ScannerThread(QThread):
         files = [f for f in all_files if f.is_file()]
 
         for f in files:
+            if self.isInterruptionRequested():
+                self.cancelled.emit()
+                return
             self.progress.emit(f"Skanowanie: {f.name}")
             ext = f.suffix.lower()
             item = self._classify(f, ext)
@@ -71,6 +76,9 @@ class ScannerThread(QThread):
 
         elif ext == XLSX_EXT:
             return FileItem(source_path=f, file_type=FileType.XLSX, size_bytes=size)
+
+        elif ext == PPTX_EXT:
+            return FileItem(source_path=f, file_type=FileType.PPTX, size_bytes=size)
 
         else:
             return FileItem(source_path=f, file_type=FileType.OTHER, size_bytes=size)

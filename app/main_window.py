@@ -16,7 +16,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("AllTOMd – Konwerter do Obsidian")
-        self.resize(860, 660)
+        self.resize(920, 720)
 
         self._items: list[FileItem] = []
         self._scanner: ScannerThread | None = None
@@ -39,8 +39,13 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status)
         self.status.showMessage("Gotowy.")
 
+        # Setup tab signals
         self.setup_tab.scan_requested.connect(self._on_scan_requested)
+        self.setup_tab.cancel_scan_requested.connect(self._on_cancel_scan)
+
+        # Progress tab signals
         self.progress_tab.convert_requested.connect(self._on_convert_requested)
+        self.progress_tab.cancel_convert_requested.connect(self._on_cancel_convert)
 
     def _check_deps(self):
         tess_cmd = self.setup_tab.tesseract_cmd()
@@ -70,6 +75,7 @@ class MainWindow(QMainWindow):
         self._scanner = ScannerThread(source_dir)
         self._scanner.progress.connect(self._on_scan_progress)
         self._scanner.finished.connect(self._on_scan_finished)
+        self._scanner.cancelled.connect(self._on_scan_cancelled)
         self._scanner.start()
 
     def _on_scan_progress(self, msg: str):
@@ -77,6 +83,7 @@ class MainWindow(QMainWindow):
 
     def _on_scan_finished(self, items: list[FileItem]):
         self._items = items
+        self._scanner = None
         self.setup_tab.unlock_scan()
 
         mode_str = self.setup_tab.drawing_mode_str()
@@ -88,8 +95,19 @@ class MainWindow(QMainWindow):
                 item.drawing_mode = mode
 
         self.progress_tab.set_summary(items)
+        self.progress_tab.set_output_dir(self.setup_tab.output_dir())
         self.tabs.setCurrentIndex(1)
         self.status.showMessage(f"Skanowanie zakończone. Znaleziono {len(items)} plików.")
+
+    def _on_scan_cancelled(self):
+        self._scanner = None
+        self.setup_tab.unlock_scan()
+        self.status.showMessage("Skanowanie anulowane.")
+
+    def _on_cancel_scan(self):
+        if self._scanner and self._scanner.isRunning():
+            self._scanner.requestInterruption()
+            self.status.showMessage("Anulowanie skanowania…")
 
     # ------------------------------------------------------------------ #
     #  Conversion
@@ -104,10 +122,17 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentIndex(0)
             return
 
+        # Only convert checked items
+        checked_items = self.progress_tab.checked_items()
+        if not checked_items:
+            QMessageBox.information(self, "Brak plików",
+                                    "Nie wybrano żadnych plików do konwersji.")
+            return
+
         output_dir.mkdir(parents=True, exist_ok=True)
 
         self._converter = ConverterThread(
-            items=self._items,
+            items=checked_items,
             source_dir=source_dir,
             output_dir=output_dir,
             ocr_lang=self.setup_tab.ocr_lang(),
@@ -115,12 +140,29 @@ class MainWindow(QMainWindow):
             update_mode=self.setup_tab.update_mode(),
             tesseract_cmd=self.setup_tab.tesseract_cmd(),
         )
-        self._converter.progress.connect(self.progress_tab.update_progress)
+        self._converter.progress.connect(self._on_convert_progress)
         self._converter.log.connect(self.progress_tab.append_log)
         self._converter.finished.connect(self._on_convert_finished)
+        self._converter.cancelled.connect(self._on_convert_cancelled)
         self._converter.start()
+
+        self.progress_tab.on_conversion_started()
         self.status.showMessage("Konwersja w toku…")
 
+    def _on_convert_progress(self, current: int, total: int, filename: str):
+        self.progress_tab.update_progress(current, total, filename)
+
     def _on_convert_finished(self):
+        self._converter = None
         self.progress_tab.on_finished()
         self.status.showMessage("Konwersja zakończona.")
+
+    def _on_convert_cancelled(self):
+        self._converter = None
+        self.progress_tab.on_finished()
+        self.status.showMessage("Konwersja anulowana.")
+
+    def _on_cancel_convert(self):
+        if self._converter and self._converter.isRunning():
+            self._converter.requestInterruption()
+            self.status.showMessage("Anulowanie konwersji…")

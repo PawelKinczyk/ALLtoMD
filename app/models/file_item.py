@@ -9,6 +9,7 @@ class FileType(Enum):
     IMAGE = "image"
     DOCX = "docx"
     XLSX = "xlsx"
+    PPTX = "pptx"
     OTHER = "other"
 
 
