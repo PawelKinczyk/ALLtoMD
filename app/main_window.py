@@ -9,6 +9,7 @@ from PyQt6.QtCore import QSettings
 from app.tabs.setup_tab import SetupTab
 from app.tabs.progress_tab import ProgressTab
 from app.tabs.preview_tab import PreviewTab
+from app.tabs.search_tab import SearchTab
 from app.workers.scanner import ScannerThread
 from app.workers.converter import ConverterThread
 from app.workers.ocr_engine import check_tesseract, find_tesseract
@@ -67,10 +68,12 @@ class MainWindow(QMainWindow):
         self.setup_tab = SetupTab()
         self.progress_tab = ProgressTab()
         self.preview_tab = PreviewTab()
+        self.search_tab = SearchTab()
 
-        self.stack.addWidget(self.setup_tab)    # index 0
-        self.stack.addWidget(self.progress_tab)  # index 1
-        self.stack.addWidget(self.preview_tab)   # index 2
+        self.stack.addWidget(self.setup_tab)     # index 0
+        self.stack.addWidget(self.progress_tab)   # index 1
+        self.stack.addWidget(self.preview_tab)    # index 2
+        self.stack.addWidget(self.search_tab)     # index 3
 
         main_layout.addWidget(self.stack, 1)
 

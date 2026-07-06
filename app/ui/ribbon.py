@@ -33,7 +33,8 @@ class RibbonBar(QWidget):
         nav_defs = [
             ("⚙",  "Konfiguracja"),   # ⚙ gear
             ("⇄",  "Konwersja"),      # ⇄ arrows
-            ("▶",  "Podgląd"),   # ▶ preview
+            ("▶",  "Podgląd"),        # ▶ preview
+            ("🔍", "Szukaj"),         # 🔍 search
         ]
 
         for icon_char, tooltip in nav_defs:
