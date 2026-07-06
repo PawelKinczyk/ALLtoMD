@@ -8,6 +8,8 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
 )
 from PyQt6.QtCore import pyqtSignal, QSettings, Qt
+
+from app.utils.crypto import encrypt_api_key, decrypt_api_key
 from PyQt6.QtGui import QDragEnterEvent, QDropEvent
 
 
@@ -103,9 +105,14 @@ class SetupTab(QWidget):
         self.update_mode_combo = QComboBox()
         self.update_mode_combo.addItems([
             "Nadpisz wszystkie",
+            "Tylko zmienione (wg daty i hash)",
             "Pomiń istniejące .md (aktualizacja)",
         ])
         opt_form.addRow("Tryb aktualizacji:", self.update_mode_combo)
+
+        self.moc_cb = QCheckBox("Generuj notatkę-indeks (MOC) po konwersji")
+        self.moc_cb.setChecked(True)
+        opt_form.addRow(self.moc_cb)
 
         layout.addWidget(opt_group)
 
@@ -150,6 +157,13 @@ class SetupTab(QWidget):
         ai_group = QGroupBox("AI / LLM (generowanie tagów i podsumowań)")
         ai_form = QFormLayout(ai_group)
 
+        self.ai_preset_combo = QComboBox()
+        self.ai_preset_combo.addItems([
+            "Własny…", "OpenAI", "Ollama (lokalny)", "LM Studio (lokalny)",
+        ])
+        self.ai_preset_combo.currentIndexChanged.connect(self._on_ai_preset_changed)
+        ai_form.addRow("Serwis AI:", self.ai_preset_combo)
+
         self.ai_endpoint_edit = QLineEdit()
         self.ai_endpoint_edit.setPlaceholderText("https://api.openai.com/v1")
         ai_form.addRow("API endpoint:", self.ai_endpoint_edit)
@@ -170,6 +184,19 @@ class SetupTab(QWidget):
         ai_checks.addWidget(self.ai_summary_cb)
         ai_checks.addStretch()
         ai_form.addRow(ai_checks)
+
+        # Max context length (characters) – important for local models
+        from PyQt6.QtWidgets import QSpinBox
+        self.ai_max_chars_spin = QSpinBox()
+        self.ai_max_chars_spin.setRange(1000, 1_000_000)
+        self.ai_max_chars_spin.setSingleStep(1000)
+        self.ai_max_chars_spin.setValue(32000)
+        self.ai_max_chars_spin.setToolTip(
+            "Maksymalna liczba znaków dokumentu wysyłana do modelu.\n"
+            "Dla modeli lokalnych (Ollama/LM Studio) ustaw mniejszą wartość\n"
+            "np. 8000 znaków ≈ 2000 tokenów."
+        )
+        ai_form.addRow("Max długość kontekstu (znaki):", self.ai_max_chars_spin)
 
         layout.addWidget(ai_group)
 
@@ -223,6 +250,27 @@ class SetupTab(QWidget):
             self.attrs_table.removeRow(self.attrs_table.rowCount() - 1)
 
     # ------------------------------------------------------------------ #
+    #  AI presets
+    # ------------------------------------------------------------------ #
+
+    AI_PRESETS = {
+        "OpenAI":               {"endpoint": "https://api.openai.com/v1", "model": "gpt-4o"},
+        "Ollama (lokalny)":     {"endpoint": "http://localhost:11434/v1", "model": "llama3"},
+        "LM Studio (lokalny)":  {"endpoint": "http://localhost:1234/v1", "model": "local-model"},
+        "Własny…":              {"endpoint": "", "model": ""},
+    }
+
+    def _on_ai_preset_changed(self, idx: int):
+        preset_name = self.ai_preset_combo.currentText()
+        preset = self.AI_PRESETS.get(preset_name, {})
+        if preset:
+            self.ai_endpoint_edit.setText(preset.get("endpoint", ""))
+            self.ai_model_edit.setText(preset.get("model", ""))
+        is_custom = (preset_name == "Własny…")
+        self.ai_endpoint_edit.setEnabled(is_custom)
+        self.ai_model_edit.setEnabled(is_custom)
+
+    # ------------------------------------------------------------------ #
     #  Settings persistence
     # ------------------------------------------------------------------ #
 
@@ -241,6 +289,7 @@ class SetupTab(QWidget):
         )
         self.drawing_mode_combo.setCurrentIndex(int(s.value("drawing_mode", "0")))
         self.update_mode_combo.setCurrentIndex(int(s.value("update_mode", "0")))
+        self.moc_cb.setChecked(s.value("generate_moc", "true") == "true")
 
         # Tags & custom attributes
         self.tags_edit.setText(s.value("tags", ""))
@@ -257,11 +306,16 @@ class SetupTab(QWidget):
                 self.attrs_table.setItem(row, 1, QTableWidgetItem(val))
 
         # AI settings
+        ai_preset = s.value("ai_preset", "Własny…")
+        idx = self.ai_preset_combo.findText(ai_preset)
+        if idx >= 0:
+            self.ai_preset_combo.setCurrentIndex(idx)
         self.ai_endpoint_edit.setText(s.value("ai_endpoint", ""))
-        self.ai_key_edit.setText(s.value("ai_key", ""))
+        self.ai_key_edit.setText(decrypt_api_key(s.value("ai_key", "")))
         self.ai_model_edit.setText(s.value("ai_model", ""))
         self.ai_tags_cb.setChecked(s.value("ai_tags", "false") == "true")
         self.ai_summary_cb.setChecked(s.value("ai_summary", "false") == "true")
+        self.ai_max_chars_spin.setValue(int(s.value("ai_max_chars", "32000")))
 
     def _save_settings(self):
         s = self._settings
@@ -272,6 +326,7 @@ class SetupTab(QWidget):
         s.setValue("copy_originals", "true" if self.copy_originals_cb.isChecked() else "false")
         s.setValue("drawing_mode", str(self.drawing_mode_combo.currentIndex()))
         s.setValue("update_mode", str(self.update_mode_combo.currentIndex()))
+        s.setValue("generate_moc", "true" if self.moc_cb.isChecked() else "false")
 
         # Tags & custom attributes
         s.setValue("tags", self.tags_edit.text().strip())
@@ -289,11 +344,13 @@ class SetupTab(QWidget):
             s.remove(f"custom_attr_val_{i}")
 
         # AI settings
+        s.setValue("ai_preset", self.ai_preset_combo.currentText())
         s.setValue("ai_endpoint", self.ai_endpoint_edit.text().strip())
-        s.setValue("ai_key", self.ai_key_edit.text().strip())
+        s.setValue("ai_key", encrypt_api_key(self.ai_key_edit.text().strip()))
         s.setValue("ai_model", self.ai_model_edit.text().strip())
         s.setValue("ai_tags", "true" if self.ai_tags_cb.isChecked() else "false")
         s.setValue("ai_summary", "true" if self.ai_summary_cb.isChecked() else "false")
+        s.setValue("ai_max_chars", str(self.ai_max_chars_spin.value()))
 
     # ------------------------------------------------------------------ #
     #  Browsing
@@ -360,7 +417,15 @@ class SetupTab(QWidget):
         return ["full", "right_side", "skip"][idx]
 
     def update_mode(self) -> str:
-        return "skip" if self.update_mode_combo.currentIndex() == 1 else "overwrite"
+        idx = self.update_mode_combo.currentIndex()
+        if idx == 1:
+            return "changed_only"
+        elif idx == 2:
+            return "skip"
+        return "overwrite"
+
+    def generate_moc(self) -> bool:
+        return self.moc_cb.isChecked()
 
     def tesseract_cmd(self) -> str | None:
         t = self.tess_edit.text().strip()
@@ -406,3 +471,6 @@ class SetupTab(QWidget):
 
     def ai_auto_summary(self) -> bool:
         return self.ai_summary_cb.isChecked()
+
+    def ai_max_chars(self) -> int:
+        return self.ai_max_chars_spin.value()

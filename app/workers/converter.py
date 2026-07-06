@@ -13,6 +13,7 @@ from app.models.file_item import FileItem, FileType
 from app.utils.markdown_gen import generate_markdown
 from app.utils.metadata import extract_metadata
 from app.utils.hash_utils import file_sha256
+from app.utils.moc import generate_moc_notes as _gen_moc_notes
 from app.converters.registry import get_converter
 
 logger = logging.getLogger(__name__)
@@ -355,50 +356,10 @@ class ConverterThread(QThread):
 
     def _generate_moc_notes(self):
         """Generate _index.md MOC notes for each folder in the output directory."""
-        self.log.emit("Generowanie indeksów MOC…", "info")
-        logger.info("Starting MOC generation for %s", self.output_dir)
-
-        folders: dict[Path, list[Path]] = {}
-        for md_file in self.output_dir.rglob("*.md"):
-            if md_file.name.startswith("_index"):
-                continue
-            rel = md_file.relative_to(self.output_dir)
-            folder = rel.parent
-            folders.setdefault(folder, []).append(rel)
-
-        for folder, md_files in sorted(folders.items()):
-            moc_path = self.output_dir / folder / "_index.md"
-            lines = [
-                "---",
-                f'title: "Indeks – {folder.name or "Główny"}"',
-                f'generated: "{datetime.now(timezone.utc).isoformat()}"',
-                'type: moc',
-                "---",
-                "",
-                f"# {folder.name or 'Vault'}",
-                "",
-            ]
-
-            by_subfolder: dict[str, list[str]] = {}
-            for md_rel in sorted(md_files):
-                sub = str(md_rel.parent.relative_to(folder)) if md_rel.parent != folder else "."
-                name = md_rel.stem
-                by_subfolder.setdefault(sub, []).append(name)
-
-            for sub, names in sorted(by_subfolder.items()):
-                if sub != ".":
-                    lines.append(f"## {sub}")
-                    lines.append("")
-                for name in sorted(names):
-                    if sub == ".":
-                        lines.append(f"- [[{name}]]")
-                    else:
-                        lines.append(f"- [[{sub}/{name}]]")
-                lines.append("")
-
-            moc_path.parent.mkdir(parents=True, exist_ok=True)
-            moc_path.write_text("\n".join(lines), encoding="utf-8")
-            self.log.emit(f"MOC  {moc_path.relative_to(self.output_dir)}", "info")
+        _gen_moc_notes(
+            self.output_dir,
+            log_callback=self.log.emit,
+        )
 
     # ------------------------------------------------------------------ #
     #  Helpers
