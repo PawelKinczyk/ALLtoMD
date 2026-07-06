@@ -7,7 +7,10 @@ from PyQt6.QtWidgets import (
     QTreeWidgetItem, QHeaderView, QAbstractItemView, QComboBox,
 )
 from PyQt6.QtCore import pyqtSignal, Qt, QPropertyAnimation
-from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
+from PyQt6.QtGui import (
+    QColor, QTextCharFormat, QTextCursor,
+    QDragEnterEvent, QDropEvent,
+)
 
 from app.models.file_item import FileItem, FileType, DrawingMode
 
@@ -66,10 +69,37 @@ DRAWING_MODE_LABELS = {
 }
 
 
+class DropTreeWidget(QTreeWidget):
+    """A QTreeWidget that accepts file drag-and-drop."""
+
+    file_dropped = pyqtSignal(object)  # carries Path
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.setAcceptDrops(True)
+
+    def dragEnterEvent(self, event: QDragEnterEvent):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event: QDragEnterEvent):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event: QDropEvent):
+        urls = event.mimeData().urls()
+        if urls:
+            path = urls[0].toLocalFile()
+            p = Path(path)
+            if p.is_file():
+                self.file_dropped.emit(p)
+
+
 class ProgressTab(QWidget):
     convert_requested = pyqtSignal()
     cancel_convert_requested = pyqtSignal()
     preview_requested = pyqtSignal(object)   # carries FileItem
+    file_dropped = pyqtSignal(object)        # carries Path
 
     COL_CHECK = 0
     COL_NAME = 1
@@ -94,9 +124,9 @@ class ProgressTab(QWidget):
         layout.addWidget(self.summary_label)
 
         # --- File tree ---
-        self.tree = QTreeWidget()
+        self.tree = DropTreeWidget()
         self.tree.setHeaderLabels([
-            "", "Nazwa pliku", "Typ", "Stron", "Rozmiar", "Tryb rysunku"
+            "", "Nazwa pliku", "Typ", "Stron", "Rozmiar", "Tryb rysunku", "Status"
         ])
         self.tree.setColumnWidth(self.COL_CHECK, 30)
         self.tree.setColumnWidth(self.COL_NAME, 260)
@@ -104,6 +134,7 @@ class ProgressTab(QWidget):
         self.tree.setColumnWidth(self.COL_PAGES, 55)
         self.tree.setColumnWidth(self.COL_SIZE, 70)
         self.tree.setColumnWidth(self.COL_DRAWING_MODE, 150)
+        self.tree.setColumnWidth(self.COL_STATUS, 50)
         self.tree.setAlternatingRowColors(True)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tree.itemDoubleClicked.connect(self._on_item_double_clicked)
@@ -128,6 +159,8 @@ class ProgressTab(QWidget):
         # Progress bar
         self.progress_bar = QProgressBar()
         self.progress_bar.setValue(0)
+        self._progress_anim = QPropertyAnimation(self.progress_bar, b"value")
+        self._progress_anim.setDuration(300)
         layout.addWidget(self.progress_bar)
 
         # Current file label
@@ -197,6 +230,7 @@ class ProgressTab(QWidget):
             tree_item.setText(self.COL_TYPE, FILE_TYPE_LABELS.get(item.file_type, "?"))
             tree_item.setText(self.COL_PAGES, str(item.page_count))
             tree_item.setText(self.COL_SIZE, self._format_size(item.size_bytes))
+            tree_item.setText(self.COL_STATUS, "")
             tree_item.setData(0, Qt.ItemDataRole.UserRole, item)
 
             # Color code by type
@@ -238,6 +272,7 @@ class ProgressTab(QWidget):
         tree_item.setText(self.COL_TYPE, FILE_TYPE_LABELS.get(item.file_type, "?"))
         tree_item.setText(self.COL_PAGES, str(item.page_count))
         tree_item.setText(self.COL_SIZE, self._format_size(item.size_bytes))
+        tree_item.setText(self.COL_STATUS, "")
         tree_item.setData(0, Qt.ItemDataRole.UserRole, item)
 
         color = FILE_TYPE_COLORS.get(item.file_type, "#ffffff")
@@ -279,23 +314,35 @@ class ProgressTab(QWidget):
         return checked
 
     def update_item_status(self, item: FileItem, status: str, error: str = ""):
-        """Update the tree status for a specific item after conversion."""
+        """Update the tree status for a specific item after conversion.
+
+        Sets a status symbol in COL_STATUS: ✓ (ok), ✗ (error), ⏳ (skipped/pending).
+        """
         for i in range(self.tree.topLevelItemCount()):
             tree_item = self.tree.topLevelItem(i)
             if tree_item.data(0, Qt.ItemDataRole.UserRole) is item:
                 if status == "ok":
+                    tree_item.setText(self.COL_STATUS, "✓")
+                    tree_item.setForeground(self.COL_STATUS, QColor("#00cc44"))
                     tree_item.setForeground(self.COL_NAME, QColor("#00cc44"))
                 elif status == "error":
+                    tree_item.setText(self.COL_STATUS, "✗")
+                    tree_item.setForeground(self.COL_STATUS, QColor("#ff4444"))
                     tree_item.setForeground(self.COL_NAME, QColor("#ff4444"))
                     if error:
                         tree_item.setToolTip(self.COL_NAME, error)
                 elif status == "skipped":
+                    tree_item.setText(self.COL_STATUS, "⏳")
+                    tree_item.setForeground(self.COL_STATUS, QColor("#2196f3"))
                     tree_item.setForeground(self.COL_NAME, QColor("#ffaa00"))
                 break
 
     def update_progress(self, current: int, total: int, filename: str):
         self.progress_bar.setMaximum(total)
-        self.progress_bar.setValue(current)
+        self._progress_anim.stop()
+        self._progress_anim.setStartValue(self.progress_bar.value())
+        self._progress_anim.setEndValue(current)
+        self._progress_anim.start()
         self.current_label.setText(f"[{current}/{total}] {filename}")
 
     def append_log(self, message: str, level: str = "info"):
