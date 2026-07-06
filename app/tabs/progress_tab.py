@@ -354,9 +354,10 @@ class ProgressTab(QWidget):
     def _open_obsidian(self):
         if not self._output_dir:
             return
+        from urllib.parse import quote
         from PyQt6.QtGui import QDesktopServices
         from PyQt6.QtCore import QUrl
-        vault_name = self._output_dir.name
+        vault_name = quote(self._output_dir.name, safe='')
         url = f"obsidian://open?vault={vault_name}"
         QDesktopServices.openUrl(QUrl(url))
 

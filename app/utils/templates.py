@@ -37,15 +37,22 @@ def load_template(
 def render_template(template: str, variables: dict[str, str]) -> str:
     """Replace {{placeholder}} markers with values.
 
+    Uses a single-pass regex to avoid ordering vulnerabilities
+    (e.g., {{content}} value containing {{tags}} substring).
+
     Args:
         template: Template string with {{key}} placeholders.
-        variables: Dict of placeholder to value mappings.
+        variables: Dict of placeholder → value mappings.
+                   Keys may include dots for namespacing (e.g. "metadata.author").
 
     Returns:
         Rendered string with all placeholders replaced.
+        Unknown placeholders are left unchanged.
     """
-    result = template
-    for key, value in variables.items():
-        placeholder = f"{{{{{key}}}}}"
-        result = result.replace(placeholder, str(value))
-    return result
+    import re
+
+    def _replacer(match: re.Match) -> str:
+        key = match.group(1)
+        return variables.get(key, match.group(0))
+
+    return re.sub(r"\{\{(\w+(?:\.\w+)*)\}\}", _replacer, template)

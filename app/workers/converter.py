@@ -191,6 +191,7 @@ class ConverterThread(QThread):
             self.log.emit(
                 f"POMINIĘTO {item.source_path.name}: {item.error}", "warn"
             )
+            self._error_items.append((item.source_path.name, item.error))
             return
 
         # Get the appropriate converter
@@ -338,6 +339,11 @@ class ConverterThread(QThread):
                 "content": body,
                 "attachment": att_rel or "",
             }
+            # Per-key metadata and custom attribute placeholders
+            for k, v in (metadata or {}).items():
+                variables[f"metadata.{k}"] = v
+            for k, v in (custom_attrs or {}).items():
+                variables[f"custom.{k}"] = v
             md = render_template(template, variables)
         else:
             # Fall back to built-in generate_markdown
