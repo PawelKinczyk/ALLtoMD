@@ -226,6 +226,7 @@ class MainWindow(QMainWindow):
             generate_moc=self.setup_tab.generate_moc(),
             folder_tags_enabled=self.setup_tab.folder_tags_enabled(),
             folder_tags_depth=self.setup_tab.folder_tags_depth(),
+            template_dir=self.setup_tab.template_dir(),
         )
         self._converter.progress.connect(self._on_convert_progress)
         self._converter.log.connect(self.progress_tab.append_log)

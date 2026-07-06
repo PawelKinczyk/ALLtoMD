@@ -48,6 +48,7 @@ class ConverterThread(QThread):
         generate_moc: bool = False,
         folder_tags_enabled: bool = False,
         folder_tags_depth: int = 1,
+        template_dir: Path | None = None,
     ):
         super().__init__()
         self.items = items
@@ -65,6 +66,7 @@ class ConverterThread(QThread):
         self.generate_moc = generate_moc
         self.folder_tags_enabled = folder_tags_enabled
         self.folder_tags_depth = folder_tags_depth
+        self.template_dir = template_dir
         self._conversion_start_time: float | None = None
         self._error_items: list[tuple[str, str]] = []  # (filename, error)
 
@@ -310,22 +312,51 @@ class ConverterThread(QThread):
             image_links = "\n\n".join(f"![[{ref}]]" for ref in embedded_images)
             body += f"\n\n## Osadzone obrazy\n\n{image_links}"
 
-        md = generate_markdown(
-            title=title,
-            source_rel=source_rel,
-            file_type=item.file_type.value,
-            pages=pages,
-            ocr_used=ocr_used,
-            large_format=item.is_large_format,
-            attachment_rel=att_rel,
-            content=body,
-            tags=tags,
-            metadata=metadata,
-            custom_attrs=custom_attrs,
-            summary=summary,
-            source_mtime=source_mtime,
-            source_hash=source_hash,
-        )
+        # Try loading a template
+        from app.utils.templates import load_template, render_template
+
+        template = load_template(item.file_type.value, self.output_dir, self.template_dir)
+
+        if template:
+            # Render template with variables
+            all_tags_str = ", ".join(f'"{t}"' for t in (tags or []))
+            metadata_str = "\n".join(f"  {k}: \"{v}\"" for k, v in (metadata or {}).items())
+            custom_str = "\n".join(f"  {k}: \"{v}\"" for k, v in (custom_attrs or {}).items())
+
+            variables = {
+                "title": title,
+                "source": source_rel,
+                "date": datetime.now(timezone.utc).isoformat()[:10],
+                "file_type": item.file_type.value,
+                "pages": str(pages),
+                "ocr": "true" if ocr_used else "false",
+                "large_format": "true" if item.is_large_format else "false",
+                "tags": all_tags_str,
+                "summary": summary or "",
+                "metadata": metadata_str,
+                "custom": custom_str,
+                "content": body,
+                "attachment": att_rel or "",
+            }
+            md = render_template(template, variables)
+        else:
+            # Fall back to built-in generate_markdown
+            md = generate_markdown(
+                title=title,
+                source_rel=source_rel,
+                file_type=item.file_type.value,
+                pages=pages,
+                ocr_used=ocr_used,
+                large_format=item.is_large_format,
+                attachment_rel=att_rel,
+                content=body,
+                tags=tags,
+                metadata=metadata,
+                custom_attrs=custom_attrs,
+                summary=summary,
+                source_mtime=source_mtime,
+                source_hash=source_hash,
+            )
         md_path.write_text(md, encoding="utf-8")
         self.log.emit(f"OK  {item.source_path.name}", "info")
         logger.info("Converted: %s", item.source_path)

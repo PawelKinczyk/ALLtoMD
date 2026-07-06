@@ -82,6 +82,19 @@ class SetupTab(QWidget):
         out_layout.addWidget(out_btn)
         layout.addWidget(out_group)
 
+        # --- Template folder ---
+        tmpl_group = QGroupBox("Folder szablonów (opcjonalnie)")
+        tmpl_layout = QHBoxLayout(tmpl_group)
+        self.tmpl_edit = DropLineEdit()
+        self.tmpl_edit.setPlaceholderText(
+            "Zostaw puste, aby używać domyślnego formatowania"
+        )
+        tmpl_btn = QPushButton("Przeglądaj…")
+        tmpl_btn.clicked.connect(self._browse_templates)
+        tmpl_layout.addWidget(self.tmpl_edit)
+        tmpl_layout.addWidget(tmpl_btn)
+        layout.addWidget(tmpl_group)
+
         # --- Options ---
         opt_group = QGroupBox("Opcje konwersji")
         opt_form = QFormLayout(opt_group)
@@ -296,6 +309,7 @@ class SetupTab(QWidget):
         self.src_edit.setText(s.value("source_dir", ""))
         self.out_edit.setText(s.value("output_dir", ""))
         self.tess_edit.setText(s.value("tesseract_cmd", ""))
+        self.tmpl_edit.setText(s.value("template_dir", ""))
 
         ocr_idx = self.ocr_lang_combo.findText(s.value("ocr_lang", "pol+eng"))
         if ocr_idx >= 0:
@@ -343,6 +357,7 @@ class SetupTab(QWidget):
         s.setValue("source_dir", self.src_edit.text().strip())
         s.setValue("output_dir", self.out_edit.text().strip())
         s.setValue("tesseract_cmd", self.tess_edit.text().strip())
+        s.setValue("template_dir", self.tmpl_edit.text().strip())
         s.setValue("ocr_lang", self.ocr_lang_combo.currentText())
         s.setValue("copy_originals", "true" if self.copy_originals_cb.isChecked() else "false")
         s.setValue("drawing_mode", str(self.drawing_mode_combo.currentIndex()))
@@ -397,6 +412,11 @@ class SetupTab(QWidget):
         )
         if f:
             self.tess_edit.setText(f)
+
+    def _browse_templates(self):
+        d = QFileDialog.getExistingDirectory(self, "Wybierz folder z szablonami")
+        if d:
+            self.tmpl_edit.setText(d)
 
     # ------------------------------------------------------------------ #
     #  Scan / Cancel
@@ -455,6 +475,10 @@ class SetupTab(QWidget):
     def tesseract_cmd(self) -> str | None:
         t = self.tess_edit.text().strip()
         return t if t else None
+
+    def template_dir(self) -> Path | None:
+        t = self.tmpl_edit.text().strip()
+        return Path(t) if t else None
 
     # --- Tags & attributes ---
 
