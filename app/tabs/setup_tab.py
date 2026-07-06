@@ -39,6 +39,7 @@ class DropLineEdit(QLineEdit):
 class SetupTab(QWidget):
     scan_requested = pyqtSignal(Path)
     cancel_scan_requested = pyqtSignal()
+    watch_toggled = pyqtSignal(bool)
 
     def __init__(self):
         super().__init__()
@@ -271,6 +272,19 @@ class SetupTab(QWidget):
         cfg_row.addWidget(self.import_cfg_btn)
 
         layout.addLayout(cfg_row)
+
+        # --- Watch mode ---
+        watch_group = QGroupBox("Watch mode (automatyczne wykrywanie)")
+        watch_layout = QVBoxLayout(watch_group)
+
+        self.watch_cb = QCheckBox("Monitoruj folder źródłowy (watch mode)")
+        self.watch_cb.toggled.connect(self._on_watch_toggled)
+        watch_layout.addWidget(self.watch_cb)
+
+        self.auto_convert_cb = QCheckBox("Automatycznie konwertuj nowe pliki")
+        watch_layout.addWidget(self.auto_convert_cb)
+
+        layout.addWidget(watch_group)
         layout.addStretch()
 
         scroll.setWidget(inner)
@@ -366,6 +380,10 @@ class SetupTab(QWidget):
         self.ai_summary_cb.setChecked(s.value("ai_summary", "false") == "true")
         self.ai_max_chars_spin.setValue(int(s.value("ai_max_chars", "32000")))
 
+        # Watch mode
+        self.watch_cb.setChecked(s.value("watch_enabled", "false") == "true")
+        self.auto_convert_cb.setChecked(s.value("auto_convert_watch", "false") == "true")
+
     def _save_settings(self):
         s = self._settings
         s.setValue("source_dir", self.src_edit.text().strip())
@@ -405,6 +423,10 @@ class SetupTab(QWidget):
         s.setValue("ai_tags", "true" if self.ai_tags_cb.isChecked() else "false")
         s.setValue("ai_summary", "true" if self.ai_summary_cb.isChecked() else "false")
         s.setValue("ai_max_chars", str(self.ai_max_chars_spin.value()))
+
+        # Watch mode
+        s.setValue("watch_enabled", "true" if self.watch_cb.isChecked() else "false")
+        s.setValue("auto_convert_watch", "true" if self.auto_convert_cb.isChecked() else "false")
 
     # ------------------------------------------------------------------ #
     #  Browsing
@@ -454,6 +476,15 @@ class SetupTab(QWidget):
         self.cancel_scan_btn.setEnabled(False)
 
     # ------------------------------------------------------------------ #
+    #  Watch mode
+    # ------------------------------------------------------------------ #
+
+    def _on_watch_toggled(self, enabled: bool):
+        """Emit watch_toggled signal and persist the setting."""
+        self._settings.setValue("watch_enabled", "true" if enabled else "false")
+        self.watch_toggled.emit(enabled)
+
+    # ------------------------------------------------------------------ #
     #  Settings export / import
     # ------------------------------------------------------------------ #
 
@@ -464,6 +495,7 @@ class SetupTab(QWidget):
         "folder_tags_enabled", "folder_tags_depth",
         "ai_preset", "ai_endpoint", "ai_key", "ai_model",
         "ai_tags", "ai_summary", "ai_max_chars",
+        "watch_enabled", "auto_convert_watch",
     })
 
     @staticmethod
@@ -645,3 +677,11 @@ class SetupTab(QWidget):
 
     def ai_max_chars(self) -> int:
         return self.ai_max_chars_spin.value()
+
+    # --- Watch mode ---
+
+    def watch_enabled(self) -> bool:
+        return self.watch_cb.isChecked()
+
+    def auto_convert_enabled(self) -> bool:
+        return self.auto_convert_cb.isChecked()

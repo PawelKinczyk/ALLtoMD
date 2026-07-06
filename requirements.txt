@@ -11,3 +11,4 @@ striprtf>=0.0.1
 ebooklib>=0.18
 pillow-heif>=0.15.0
 extract-msg>=0.50.0
+watchdog>=4.0.0

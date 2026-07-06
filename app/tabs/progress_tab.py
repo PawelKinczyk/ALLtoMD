@@ -228,6 +228,38 @@ class ProgressTab(QWidget):
         self.progress_bar.setValue(0)
         self._update_selection_info()
 
+    def add_item(self, item: FileItem, default_mode: DrawingMode = DrawingMode.FULL):
+        """Append a single item to the existing tree (used by watch mode)."""
+        tree_item = QTreeWidgetItem()
+        tree_item.setCheckState(self.COL_CHECK, Qt.CheckState.Checked)
+        tree_item.setText(self.COL_NAME, item.source_path.name)
+        tree_item.setText(self.COL_TYPE, FILE_TYPE_LABELS.get(item.file_type, "?"))
+        tree_item.setText(self.COL_PAGES, str(item.page_count))
+        tree_item.setText(self.COL_SIZE, self._format_size(item.size_bytes))
+        tree_item.setData(0, Qt.ItemDataRole.UserRole, item)
+
+        color = FILE_TYPE_COLORS.get(item.file_type, "#ffffff")
+        tree_item.setForeground(self.COL_TYPE, QColor(color))
+
+        if item.is_large_format:
+            tree_item.setText(self.COL_NAME, f"\U0001f4d0 {item.source_path.name}")
+            item.drawing_mode = default_mode
+            combo = QComboBox()
+            for mode_key in DRAWING_MODE_OPTIONS:
+                combo.addItem(DRAWING_MODE_LABELS[mode_key], mode_key)
+            combo.setCurrentIndex(DRAWING_MODE_OPTIONS.index(item.drawing_mode.value))
+            combo.currentIndexChanged.connect(
+                lambda idx, it=item, cb=combo: self._on_drawing_mode_changed(it, cb)
+            )
+            self.tree.setItemWidget(tree_item, self.COL_DRAWING_MODE, combo)
+
+        if item.error:
+            tree_item.setForeground(self.COL_NAME, QColor("#ff4444"))
+            tree_item.setToolTip(self.COL_NAME, item.error)
+
+        self.tree.addTopLevelItem(tree_item)
+        self._update_selection_info()
+
     def _on_drawing_mode_changed(self, item: FileItem, combo: QComboBox):
         mode_str = combo.currentData()
         if mode_str in DRAWING_MODE_OPTIONS:
