@@ -69,8 +69,12 @@ class LibreOfficeConverter(BaseConverter):
         self, path: Path, filter_name: str, out_ext: str
     ) -> ConvertResult:
         with tempfile.TemporaryDirectory() as tmp:
+            # Isolated user profile — required for concurrent soffice processes
+            profile_dir = Path(tmp) / ".lo_profile"
+            profile_dir.mkdir(parents=True, exist_ok=True)
             cmd = [
                 "soffice",
+                f"-env:UserInstallation=file:///{profile_dir.as_posix()}",
                 "--headless",
                 f"--convert-to", filter_name,
                 "--outdir", tmp,
