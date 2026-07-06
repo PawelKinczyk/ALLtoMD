@@ -138,6 +138,7 @@ class ProgressTab(QWidget):
         self.tree.setAlternatingRowColors(True)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tree.itemDoubleClicked.connect(self._on_item_double_clicked)
+        self.tree.file_dropped.connect(self.file_dropped.emit)
         header = self.tree.header()
         header.setStretchLastSection(True)
         layout.addWidget(self.tree)
