@@ -168,6 +168,14 @@ class ProgressTab(QWidget):
 
         btn_row2.addWidget(self.open_output_btn)
         btn_row2.addWidget(self.clear_btn)
+
+        self.obsidian_btn = QPushButton("Otwórz w Obsidianie")
+        self.obsidian_btn.setMinimumHeight(36)
+        self.obsidian_btn.setEnabled(False)
+        self.obsidian_btn.setToolTip("Folder nie jest vaultem Obsidian")
+        self.obsidian_btn.clicked.connect(self._open_obsidian)
+        btn_row2.addWidget(self.obsidian_btn)
+
         layout.addLayout(btn_row2)
 
     # ------------------------------------------------------------------ #
@@ -270,11 +278,19 @@ class ProgressTab(QWidget):
     def set_output_dir(self, path: Path | None):
         self._output_dir = path
         self.open_output_btn.setEnabled(path is not None)
+        # Check if it's an Obsidian vault
+        is_vault = path is not None and (path / ".obsidian").is_dir()
+        self.obsidian_btn.setEnabled(is_vault)
+        if not is_vault and path is not None:
+            self.obsidian_btn.setToolTip("Folder nie jest vaultem Obsidian (brak folderu .obsidian)")
+        elif is_vault:
+            self.obsidian_btn.setToolTip("")
 
     def on_conversion_started(self):
         self.start_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.open_output_btn.setEnabled(False)
+        self.obsidian_btn.setEnabled(False)
         self.select_all_btn.setEnabled(False)
         self.deselect_all_btn.setEnabled(False)
 
@@ -283,6 +299,9 @@ class ProgressTab(QWidget):
         self.start_btn.setEnabled(False)
         self.cancel_btn.setEnabled(False)
         self.open_output_btn.setEnabled(self._output_dir is not None)
+        self.obsidian_btn.setEnabled(
+            self._output_dir is not None and (self._output_dir / ".obsidian").is_dir()
+        )
         self.select_all_btn.setEnabled(True)
         self.deselect_all_btn.setEnabled(True)
         self.append_log("=== Konwersja zakończona ===", "info")
@@ -331,6 +350,15 @@ class ProgressTab(QWidget):
     def _open_output(self):
         if self._output_dir and self._output_dir.exists():
             os.startfile(str(self._output_dir))
+
+    def _open_obsidian(self):
+        if not self._output_dir:
+            return
+        from PyQt6.QtGui import QDesktopServices
+        from PyQt6.QtCore import QUrl
+        vault_name = self._output_dir.name
+        url = f"obsidian://open?vault={vault_name}"
+        QDesktopServices.openUrl(QUrl(url))
 
     @staticmethod
     def _format_size(size_bytes: int) -> str:
