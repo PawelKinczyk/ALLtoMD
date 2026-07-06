@@ -1,12 +1,25 @@
 import sys
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QPalette, QColor
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QSettings
 
 from app.main_window import MainWindow
+from app.ui.theme import apply_theme, get_theme
+
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[
+        logging.FileHandler("alltomd.log", encoding="utf-8"),
+        logging.StreamHandler(),
+    ],
+)
 
 
 def apply_dark_theme(app: QApplication):
+    """Legacy QPalette-based dark theme — kept as fallback."""
     app.setStyle("Fusion")
     palette = QPalette()
     dark = QColor(30, 30, 30)
@@ -32,7 +45,15 @@ def apply_dark_theme(app: QApplication):
 
 def main():
     app = QApplication(sys.argv)
-    apply_dark_theme(app)
+    app.setStyle("Fusion")
+
+    # Apply Obsidian theme from QSS (preferred), fallback to QPalette
+    theme = get_theme()
+    try:
+        apply_theme(app, theme)
+    except Exception:
+        apply_dark_theme(app)
+
     window = MainWindow()
     window.show()
     sys.exit(app.exec())
