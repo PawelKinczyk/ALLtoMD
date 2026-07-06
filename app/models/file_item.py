@@ -10,6 +10,15 @@ class FileType(Enum):
     DOCX = "docx"
     XLSX = "xlsx"
     PPTX = "pptx"
+    TXT = "txt"
+    MARKDOWN = "markdown"
+    CSV = "csv"
+    HTML = "html"
+    RTF = "rtf"
+    EPUB = "epub"
+    EMAIL = "email"
+    HEIC = "heic"
+    OLD_DOC = "old_doc"
     OTHER = "other"
 
 

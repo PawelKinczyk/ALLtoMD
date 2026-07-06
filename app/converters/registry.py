@@ -10,6 +10,7 @@ from app.converters.docx import DocxConverter
 from app.converters.xlsx import XlsxConverter
 from app.converters.pptx import PptxConverter
 from app.converters.text import TextConverter
+from app.converters.email import EmailConverter
 
 
 _REGISTRY: dict[FileType, type[BaseConverter]] = {
@@ -26,6 +27,7 @@ _REGISTRY: dict[FileType, type[BaseConverter]] = {
     FileType.HTML:      TextConverter,
     FileType.RTF:       TextConverter,
     FileType.EPUB:      TextConverter,
+    FileType.EMAIL:     EmailConverter,
 }
 
 

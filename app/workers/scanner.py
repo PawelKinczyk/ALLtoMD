@@ -23,6 +23,7 @@ CSV_EXTS = {".csv"}
 HTML_EXTS = {".html", ".htm"}
 RTF_EXTS = {".rtf"}
 EPUB_EXTS = {".epub"}
+EMAIL_EXTS = {".eml", ".msg"}
 OLD_OFFICE_EXTS = {".doc", ".xls", ".ppt"}
 
 
@@ -136,6 +137,9 @@ class ScannerThread(QThread):
 
         elif ext in EPUB_EXTS:
             return FileItem(source_path=f, file_type=FileType.EPUB, size_bytes=size)
+
+        elif ext in EMAIL_EXTS:
+            return FileItem(source_path=f, file_type=FileType.EMAIL, size_bytes=size)
 
         elif ext in OLD_OFFICE_EXTS:
             ext_map = {".doc": ".docx", ".xls": ".xlsx", ".ppt": ".pptx"}

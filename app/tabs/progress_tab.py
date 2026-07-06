@@ -4,46 +4,73 @@ from pathlib import Path
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QProgressBar, QTextEdit, QTreeWidget,
-    QTreeWidgetItem, QHeaderView, QAbstractItemView,
+    QTreeWidgetItem, QHeaderView, QAbstractItemView, QComboBox,
 )
 from PyQt6.QtCore import pyqtSignal, Qt
 from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
 
-from app.models.file_item import FileItem, FileType
+from app.models.file_item import FileItem, FileType, DrawingMode
 
 
 # Human-readable labels for file types
 FILE_TYPE_LABELS = {
-    FileType.PDF_TEXT: "PDF (tekst)",
-    FileType.PDF_SCAN: "PDF (skan)",
-    FileType.IMAGE: "Obraz",
-    FileType.DOCX: "DOCX",
-    FileType.XLSX: "XLSX",
-    FileType.PPTX: "PPTX",
-    FileType.OTHER: "Inny",
+    FileType.PDF_TEXT:  "PDF (tekst)",
+    FileType.PDF_SCAN:  "PDF (skan)",
+    FileType.IMAGE:     "Obraz",
+    FileType.DOCX:      "DOCX",
+    FileType.XLSX:      "XLSX",
+    FileType.PPTX:      "PPTX",
+    FileType.TXT:       "TXT",
+    FileType.MARKDOWN:  "Markdown",
+    FileType.CSV:       "CSV",
+    FileType.HTML:      "HTML",
+    FileType.RTF:       "RTF",
+    FileType.EPUB:      "EPUB",
+    FileType.EMAIL:     "E-mail",
+    FileType.HEIC:      "HEIC",
+    FileType.OLD_DOC:   "Stary Office",
+    FileType.OTHER:     "Inny",
 }
 
 # Colors for file types in the tree
 FILE_TYPE_COLORS = {
-    FileType.PDF_TEXT: "#4fc3f7",
-    FileType.PDF_SCAN: "#ff8a65",
-    FileType.IMAGE: "#81c784",
-    FileType.DOCX: "#64b5f6",
-    FileType.XLSX: "#4db6ac",
-    FileType.PPTX: "#ffb74d",
-    FileType.OTHER: "#9e9e9e",
+    FileType.PDF_TEXT:  "#4fc3f7",
+    FileType.PDF_SCAN:  "#ff8a65",
+    FileType.IMAGE:     "#81c784",
+    FileType.DOCX:      "#64b5f6",
+    FileType.XLSX:      "#4db6ac",
+    FileType.PPTX:      "#ffb74d",
+    FileType.TXT:       "#e0e0e0",
+    FileType.MARKDOWN:  "#ce93d8",
+    FileType.CSV:       "#26a69a",
+    FileType.HTML:      "#ff7043",
+    FileType.RTF:       "#90a4ae",
+    FileType.EPUB:      "#a5d6a7",
+    FileType.EMAIL:     "#80cbc4",
+    FileType.HEIC:      "#ef9a9a",
+    FileType.OLD_DOC:   "#ff4444",
+    FileType.OTHER:     "#9e9e9e",
+}
+
+DRAWING_MODE_OPTIONS = ["full", "right_side", "skip"]
+DRAWING_MODE_LABELS = {
+    "full":       "Cały dokument",
+    "right_side": "Tabela rysunkowa",
+    "skip":       "Pomiń",
 }
 
 
 class ProgressTab(QWidget):
     convert_requested = pyqtSignal()
     cancel_convert_requested = pyqtSignal()
+    preview_requested = pyqtSignal(object)   # carries FileItem
 
     COL_CHECK = 0
     COL_NAME = 1
     COL_TYPE = 2
     COL_PAGES = 3
     COL_SIZE = 4
+    COL_DRAWING_MODE = 5
 
     def __init__(self):
         super().__init__()
@@ -60,14 +87,18 @@ class ProgressTab(QWidget):
 
         # --- File tree ---
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["", "Nazwa pliku", "Typ", "Stron", "Rozmiar"])
+        self.tree.setHeaderLabels([
+            "", "Nazwa pliku", "Typ", "Stron", "Rozmiar", "Tryb rysunku"
+        ])
         self.tree.setColumnWidth(self.COL_CHECK, 30)
-        self.tree.setColumnWidth(self.COL_NAME, 280)
-        self.tree.setColumnWidth(self.COL_TYPE, 120)
-        self.tree.setColumnWidth(self.COL_PAGES, 60)
-        self.tree.setColumnWidth(self.COL_SIZE, 80)
+        self.tree.setColumnWidth(self.COL_NAME, 260)
+        self.tree.setColumnWidth(self.COL_TYPE, 110)
+        self.tree.setColumnWidth(self.COL_PAGES, 55)
+        self.tree.setColumnWidth(self.COL_SIZE, 70)
+        self.tree.setColumnWidth(self.COL_DRAWING_MODE, 150)
         self.tree.setAlternatingRowColors(True)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.tree.itemDoubleClicked.connect(self._on_item_double_clicked)
         header = self.tree.header()
         header.setStretchLastSection(True)
         layout.addWidget(self.tree)
@@ -137,7 +168,7 @@ class ProgressTab(QWidget):
     #  Public API
     # ------------------------------------------------------------------ #
 
-    def set_summary(self, items: list[FileItem]):
+    def set_summary(self, items: list[FileItem], default_mode: DrawingMode = DrawingMode.FULL):
         self._items = items
         self.tree.clear()
         total = len(items)
@@ -158,6 +189,17 @@ class ProgressTab(QWidget):
 
             if item.is_large_format:
                 tree_item.setText(self.COL_NAME, f"📐 {item.source_path.name}")
+                # Per-file DrawingMode dropdown
+                item.drawing_mode = default_mode
+                combo = QComboBox()
+                for mode_key in DRAWING_MODE_OPTIONS:
+                    combo.addItem(DRAWING_MODE_LABELS[mode_key], mode_key)
+                combo.setCurrentIndex(DRAWING_MODE_OPTIONS.index(item.drawing_mode.value))
+                combo.currentIndexChanged.connect(
+                    lambda idx, it=item, cb=combo: self._on_drawing_mode_changed(it, cb)
+                )
+                self.tree.setItemWidget(tree_item, self.COL_DRAWING_MODE, combo)
+
             if item.error:
                 tree_item.setForeground(self.COL_NAME, QColor("#ff4444"))
                 tree_item.setToolTip(self.COL_NAME, item.error)
@@ -171,6 +213,11 @@ class ProgressTab(QWidget):
         self.progress_bar.setMaximum(total)
         self.progress_bar.setValue(0)
         self._update_selection_info()
+
+    def _on_drawing_mode_changed(self, item: FileItem, combo: QComboBox):
+        mode_str = combo.currentData()
+        if mode_str in DRAWING_MODE_OPTIONS:
+            item.drawing_mode = DrawingMode(mode_str)
 
     def checked_items(self) -> list[FileItem]:
         """Return only items whose checkbox is checked."""
@@ -268,6 +315,12 @@ class ProgressTab(QWidget):
             f"Wybrano {checked} z {total} plików do konwersji."
         )
         self.start_btn.setEnabled(checked > 0)
+
+    def _on_item_double_clicked(self, item: QTreeWidgetItem, column: int):
+        """Double-click a file to preview its Markdown output."""
+        file_item = item.data(0, Qt.ItemDataRole.UserRole)
+        if file_item and column != self.COL_CHECK:
+            self.preview_requested.emit(file_item)
 
     def _open_output(self):
         if self._output_dir and self._output_dir.exists():
