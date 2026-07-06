@@ -21,7 +21,7 @@ def generate_moc_notes(
         if log_callback:
             log_callback(msg, level)
 
-    _log("Generowanie indeksow MOC...", "info")
+    _log("Generowanie indeksów MOC…", "info")
 
     # Collect all generated .md files grouped by folder
     folders: dict[Path, list[Path]] = {}
@@ -36,7 +36,7 @@ def generate_moc_notes(
         moc_path = output_dir / folder / "_index.md"
         lines = [
             "---",
-            f'title: "Indeks - {folder.name or "Glowny"}"',
+            f'title: "Indeks – {folder.name or "Główny"}"',
             f'generated: "{datetime.now(timezone.utc).isoformat()}"',
             "type: moc",
             "---",

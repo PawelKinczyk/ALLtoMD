@@ -43,6 +43,8 @@ class PreviewWorker(QThread):
                 ocr_lang=self.ocr_lang,
                 tesseract_cmd=self.tesseract_cmd,
                 dpi=200,
+                max_pages=5,
+                max_sheets=3,
             )
 
             if converter is None:
@@ -50,13 +52,6 @@ class PreviewWorker(QThread):
                 pages = 1
                 ocr_used = False
             else:
-                # Limit PDF preview to 5 pages
-                if hasattr(converter, 'max_pages'):
-                    converter.max_pages = 5
-                # Limit XLSX preview to 3 sheets
-                if hasattr(converter, 'max_sheets'):
-                    converter.max_sheets = 3
-
                 result = converter.convert(self.item)
                 content = result.content
                 pages = result.pages

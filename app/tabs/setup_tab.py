@@ -331,6 +331,7 @@ class SetupTab(QWidget):
         # Tags & custom attributes
         s.setValue("tags", self.tags_edit.text().strip())
 
+        old_count = int(s.value("custom_attrs_count", "0"))
         s.setValue("custom_attrs_count", str(self.attrs_table.rowCount()))
         for i in range(self.attrs_table.rowCount()):
             key_item = self.attrs_table.item(i, 0)
@@ -338,7 +339,6 @@ class SetupTab(QWidget):
             s.setValue(f"custom_attr_key_{i}", key_item.text().strip() if key_item else "")
             s.setValue(f"custom_attr_val_{i}", val_item.text().strip() if val_item else "")
         # Clean up surplus keys from previous saves
-        old_count = int(s.value("custom_attrs_count", "0"))
         for i in range(self.attrs_table.rowCount(), old_count):
             s.remove(f"custom_attr_key_{i}")
             s.remove(f"custom_attr_val_{i}")

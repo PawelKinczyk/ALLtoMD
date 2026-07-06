@@ -69,16 +69,3 @@ class BaseConverter(abc.ABC):
         """True when a large-format drawing should show only the title block."""
         return item.is_large_format and item.drawing_mode == DrawingMode.RIGHT_SIDE
 
-    @staticmethod
-    def _should_use_llm(content: str) -> bool:
-        """Return False for content that shouldn't be sent to an LLM."""
-        stripped = content.strip()
-        if not stripped:
-            return False
-        if stripped == "*Brak treści tekstowej.*":
-            return False
-        if stripped.startswith("[Błąd"):
-            return False
-        if len(stripped) < 30:
-            return False
-        return True
