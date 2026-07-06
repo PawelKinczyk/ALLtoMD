@@ -1,6 +1,5 @@
 """Converter worker — converts FileItems to Markdown using the converters package."""
 
-import re
 import shutil
 import logging
 from datetime import datetime, timezone
@@ -12,6 +11,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from app.models.file_item import FileItem, FileType
 from app.utils.markdown_gen import generate_markdown
 from app.utils.metadata import extract_metadata
+from app.utils.change_detection import has_file_changed
 from app.utils.hash_utils import file_sha256
 from app.utils.moc import generate_moc_notes as _gen_moc_notes
 from app.converters.registry import get_converter
@@ -204,32 +204,7 @@ class ConverterThread(QThread):
 
     def _has_changed(self, item: FileItem) -> bool:
         """Return True if the source file is newer/different than the existing .md."""
-        md_path = self._md_path(item)
-        if not md_path.exists():
-            return True
-
-        current_mtime = item.source_path.stat().st_mtime
-        current_mtime_str = datetime.fromtimestamp(
-            current_mtime, tz=timezone.utc
-        ).isoformat()
-
-        try:
-            existing_text = md_path.read_text(encoding="utf-8")
-            m = re.search(r'^source_mtime:\s*"([^"]*)"', existing_text, re.MULTILINE)
-            if m and m.group(1) == current_mtime_str:
-                return False
-        except Exception:
-            pass
-
-        current_hash = file_sha256(item.source_path)
-        try:
-            m = re.search(r'^source_hash:\s*"([^"]*)"', existing_text, re.MULTILINE)
-            if m and m.group(1) == current_hash:
-                return False
-        except Exception:
-            pass
-
-        return True
+        return has_file_changed(item.source_path, self._md_path(item))
 
     # ------------------------------------------------------------------ #
     #  Enrich & write
