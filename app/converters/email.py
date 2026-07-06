@@ -37,7 +37,7 @@ class EmailConverter(BaseConverter):
             subject = msg.get("Subject", "")
 
             body = self._get_body(msg)
-            attachments = self._extract_eml_attachments(msg, path)
+            attachments = self._extract_eml_attachments(msg)
 
             content = self._format_email(sender, date_str, subject, body, attachments)
             return ConvertResult(content=content, ocr_used=False, pages=1)
@@ -48,19 +48,28 @@ class EmailConverter(BaseConverter):
 
     @staticmethod
     def _get_body(msg) -> str:
-        """Extract text body, preferring plain text over HTML."""
+        """Extract text body, preferring plain text over HTML.
+
+        Uses ``part.get_content()`` which (under email.policy.default)
+        automatically handles charset decoding from the Content-Type header.
+        """
         if msg.is_multipart():
             parts = []
             for part in msg.walk():
                 ct = part.get_content_type()
                 if ct == "text/plain":
-                    payload = part.get_payload(decode=True)
-                    if payload:
-                        return payload.decode("utf-8", errors="replace")
+                    try:
+                        text = part.get_content()
+                    except Exception:
+                        continue
+                    if text and text.strip():
+                        return text
                 elif ct == "text/html":
-                    payload = part.get_payload(decode=True)
-                    if payload:
-                        html = payload.decode("utf-8", errors="replace")
+                    try:
+                        html = part.get_content()
+                    except Exception:
+                        continue
+                    if html:
                         try:
                             from markdownify import markdownify as md
                             parts.append(md(html, heading_style="ATX", strip=["script", "style"]))
@@ -70,21 +79,23 @@ class EmailConverter(BaseConverter):
                 return "\n\n".join(parts)
             return "*Brak treści tekstowej.*"
         else:
-            ct = msg.get_content_type()
-            payload = msg.get_payload(decode=True)
-            if not payload:
+            try:
+                text = msg.get_content()
+            except Exception:
                 return "*Brak treści tekstowej.*"
+            if not text:
+                return "*Brak treści tekstowej.*"
+            ct = msg.get_content_type()
             if ct == "text/html":
                 try:
                     from markdownify import markdownify as md
-                    return md(payload.decode("utf-8", errors="replace"), heading_style="ATX",
-                             strip=["script", "style"])
+                    return md(text, heading_style="ATX", strip=["script", "style"])
                 except Exception:
-                    return payload.decode("utf-8", errors="replace")
-            return payload.decode("utf-8", errors="replace")
+                    return text
+            return text
 
     @staticmethod
-    def _extract_eml_attachments(msg, source_path: Path) -> list[str]:
+    def _extract_eml_attachments(msg) -> list[str]:
         """Extract non-text attachments. Returns list of filenames."""
         names: list[str] = []
         if msg.is_multipart():
