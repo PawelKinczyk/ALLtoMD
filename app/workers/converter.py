@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from app.models.file_item import FileItem, FileType, DrawingMode
+from app.models.file_item import FileItem, FileType
 from app.utils.markdown_gen import generate_markdown
 from app.utils.metadata import extract_metadata
 from app.utils.hash_utils import file_sha256
