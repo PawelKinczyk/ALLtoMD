@@ -104,6 +104,7 @@ class MainWindow(QMainWindow):
         self.progress_tab.convert_requested.connect(self._on_convert_requested)
         self.progress_tab.cancel_convert_requested.connect(self._on_cancel_convert)
         self.progress_tab.preview_requested.connect(self._on_preview_requested)
+        self.progress_tab.file_dropped.connect(self._on_file_dropped)
 
         # Apply initial theme icon
         theme = get_theme()
@@ -111,6 +112,9 @@ class MainWindow(QMainWindow):
 
         # Start on setup tab
         self.stack.setCurrentIndex(0)
+
+        # Apply initial language to all UI strings
+        self._retranslate_ui()
 
     def _on_tab_changed(self, idx: int):
         self.stack.setCurrentIndex(idx)
@@ -236,8 +240,9 @@ class MainWindow(QMainWindow):
         output_dir = self.setup_tab.output_dir()
         source_dir = self.setup_tab.source_dir()
         if not output_dir:
-            QMessageBox.warning(self, "Brak folderu wyjściowego",
-                                "Wskaż folder vault w zakładce Konfiguracja.")
+            QMessageBox.warning(self,
+                                tr("dialog.no_output_dir", self._current_lang),
+                                tr("dialog.no_output_dir_msg", self._current_lang))
             self.ribbon.set_current_index(0)
             self.stack.setCurrentIndex(0)
             return
@@ -245,8 +250,9 @@ class MainWindow(QMainWindow):
         # Only convert checked items
         checked_items = self.progress_tab.checked_items()
         if not checked_items:
-            QMessageBox.information(self, "Brak plików",
-                                    "Nie wybrano żadnych plików do konwersji.")
+            QMessageBox.information(self,
+                                    tr("dialog.no_files", self._current_lang),
+                                    tr("dialog.no_files_msg", self._current_lang))
             return
 
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -280,30 +286,63 @@ class MainWindow(QMainWindow):
         self._converter.start()
 
         self.progress_tab.on_conversion_started()
-        self.status.showMessage("Konwersja w toku…")
+        self.status.showMessage(tr("status.converting", self._current_lang))
 
     def _on_convert_progress(self, current: int, total: int, filename: str):
         self.progress_tab.update_progress(current, total, filename)
 
     def _on_attachment_extracted(self, count: int, source_name: str):
         self.status.showMessage(
-            f"Wydobyto {count} obraz(ów) z {source_name}"
+            tr("status.attachment_extracted", self._current_lang).format(count, source_name)
         )
 
     def _on_convert_finished(self):
         self._converter = None
         self.progress_tab.on_finished()
-        self.status.showMessage("Konwersja zakończona.")
+        self.status.showMessage(tr("status.convert_done", self._current_lang))
 
     def _on_convert_cancelled(self):
         self._converter = None
         self.progress_tab.on_finished()
-        self.status.showMessage("Konwersja anulowana.")
+        self.status.showMessage(tr("status.convert_cancelled", self._current_lang))
 
     def _on_cancel_convert(self):
         if self._converter and self._converter.isRunning():
             self._converter.requestInterruption()
-            self.status.showMessage("Anulowanie konwersji…")
+            self.status.showMessage(tr("status.convert_cancelling", self._current_lang))
+
+    # ------------------------------------------------------------------ #
+    #  Drag-and-drop
+    # ------------------------------------------------------------------ #
+
+    def _on_file_dropped(self, path: Path):
+        """Handle a file dropped on the progress tab tree."""
+        if not path.is_file():
+            return
+
+        # Debounce: skip if already in the items list
+        if any(item.source_path == path for item in self._items):
+            return
+
+        # Classify the file
+        item = classify_file(path)
+        if not item:
+            return
+
+        self._items.append(item)
+
+        # Add to progress tab tree
+        mode_str = self.setup_tab.drawing_mode_str()
+        mode_map = {"full": DrawingMode.FULL, "right_side": DrawingMode.RIGHT_SIDE,
+                    "skip": DrawingMode.SKIP}
+        default_mode = mode_map[mode_str]
+
+        if self.progress_tab.tree.topLevelItemCount() > 0:
+            self.progress_tab.add_item(item, default_mode)
+        else:
+            self.progress_tab.set_summary(self._items, default_mode)
+
+        self.status.showMessage(f"Dodano plik: {path.name}")
 
     # ------------------------------------------------------------------ #
     #  Preview (single-file conversion)
@@ -362,8 +401,9 @@ class MainWindow(QMainWindow):
         source_dir = self.setup_tab.source_dir()
         if not source_dir or not source_dir.is_dir():
             QMessageBox.warning(
-                self, "Brak folderu źródłowego",
-                "Wskaż prawidłowy folder źródłowy przed włączeniem watch mode."
+                self,
+                tr("dialog.no_source_dir", self._current_lang),
+                tr("dialog.no_source_dir_msg", self._current_lang),
             )
             self.setup_tab.watch_cb.setChecked(False)
             return
@@ -371,7 +411,7 @@ class MainWindow(QMainWindow):
         self._watch_worker = WatchWorker(source_dir)
         self._watch_worker.file_detected.connect(self._on_file_detected)
         self._watch_worker.start()
-        self.status.showMessage("Watch mode aktywny — monitorowanie folderu źródłowego.")
+        self.status.showMessage(tr("status.watch_active", self._current_lang))
 
     def _stop_watch(self):
         """Stop the watchdog observer."""
@@ -381,7 +421,7 @@ class MainWindow(QMainWindow):
             self._watch_worker.stop()
             self._watch_worker.wait(3000)
         self._watch_worker = None
-        self.status.showMessage("Watch mode wyłączony.")
+        self.status.showMessage(tr("status.watch_disabled", self._current_lang))
 
     def _on_file_detected(self, path_str: str):
         """Handle a file detected by the watch worker."""
@@ -411,7 +451,9 @@ class MainWindow(QMainWindow):
         else:
             self.progress_tab.set_summary(self._items, default_mode)
 
-        self.status.showMessage(f"Watch mode — wykryto: {path.name}")
+        self.status.showMessage(
+            tr("status.watch_detected", self._current_lang).format(path.name)
+        )
 
         # Auto-convert if enabled and no batch conversion is running
         if self.setup_tab.auto_convert_enabled() and not self._converter:
@@ -452,7 +494,9 @@ class MainWindow(QMainWindow):
         self._watch_converter.finished.connect(self._on_watch_convert_finished)
         self._watch_converter.cancelled.connect(self._on_watch_convert_finished)
         self._watch_converter.start()
-        self.status.showMessage(f"Konwersja (watch): {item.source_path.name}")
+        self.status.showMessage(
+            tr("status.watch_converting", self._current_lang).format(item.source_path.name)
+        )
 
     def _on_watch_convert_finished(self):
         """Clean up after a watch-mode single-file conversion."""
