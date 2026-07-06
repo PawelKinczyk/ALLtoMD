@@ -1,26 +1,29 @@
+"""Converter worker — converts FileItems to Markdown using the converters package."""
+
+import re
 import shutil
+import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from app.models.file_item import FileItem, FileType, DrawingMode
-from app.utils.pdf_utils import (
-    extract_text_from_pdf, render_pdf_page, page_count, is_text_garbled
-)
-from app.utils.image_utils import open_image, crop_title_block, get_image_dpi
-from app.workers.ocr_engine import ocr_image
 from app.utils.markdown_gen import generate_markdown
 from app.utils.metadata import extract_metadata
+from app.utils.hash_utils import file_sha256
+from app.converters.registry import get_converter
 
-RENDER_DPI = 300
-RENDER_DPI_LARGE = 200
-MAX_WORKERS = 4
+logger = logging.getLogger(__name__)
+
+MAX_WORKERS = max(2, (__import__("os").cpu_count() or 4) - 1)
 
 
 class ConverterThread(QThread):
-    progress = pyqtSignal(int, int, str)   # current, total, message
-    log = pyqtSignal(str, str)             # message, level (info/warn/error)
+    progress = pyqtSignal(int, int, str)       # current, total, message
+    log = pyqtSignal(str, str)                 # message, level (info/warn/error)
+    attachment_extracted = pyqtSignal(int, str)  # count, source_name
     finished = pyqtSignal()
     cancelled = pyqtSignal()
 
@@ -40,6 +43,8 @@ class ConverterThread(QThread):
         ai_model: str = "",
         ai_auto_tags: bool = False,
         ai_auto_summary: bool = False,
+        ai_max_chars: int = 32_000,
+        generate_moc: bool = False,
     ):
         super().__init__()
         self.items = items
@@ -53,8 +58,10 @@ class ConverterThread(QThread):
         self.custom_attrs = custom_attrs or {}
         self.ai_auto_tags = ai_auto_tags
         self.ai_auto_summary = ai_auto_summary
+        self.ai_max_chars = ai_max_chars
+        self.generate_moc = generate_moc
 
-        # Create LLM client once – it's stateless and thread-safe
+        # Create LLM client once — it's stateless and thread-safe
         self._llm = None
         if ai_endpoint and (ai_auto_tags or ai_auto_summary):
             from app.utils.llm import LLMClient
@@ -62,16 +69,28 @@ class ConverterThread(QThread):
                 endpoint=ai_endpoint,
                 api_key=ai_key,
                 model=ai_model or "gpt-4o",
+                max_chars=ai_max_chars,
             )
+
+    # ------------------------------------------------------------------ #
+    #  Main loop
+    # ------------------------------------------------------------------ #
 
     def run(self):
         total = len(self.items)
         completed = 0
 
+        # DPI for full conversion (higher than preview)
+        converter_kwargs = dict(
+            ocr_lang=self.ocr_lang,
+            tesseract_cmd=self.tesseract_cmd,
+            dpi=300,
+        )
+
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             futures = {}
             for item in self.items:
-                future = executor.submit(self._convert_item, item)
+                future = executor.submit(self._convert_item, item, converter_kwargs)
                 futures[future] = item
 
             for future in as_completed(futures):
@@ -88,8 +107,17 @@ class ConverterThread(QThread):
                 except Exception as e:
                     item.error = str(e)
                     self.log.emit(f"BŁĄD {item.source_path.name}: {e}", "error")
+                    logger.error("Conversion error: %s — %s", item.source_path, e)
 
                 self.progress.emit(completed, total, item.source_path.name)
+
+        # Generate MOC index notes after all items are converted
+        if self.generate_moc and not self.isInterruptionRequested():
+            try:
+                self._generate_moc_notes()
+            except Exception as e:
+                self.log.emit(f"Błąd generowania MOC: {e}", "warn")
+                logger.warning("MOC generation error: %s", e)
 
         self.finished.emit()
 
@@ -116,6 +144,11 @@ class ConverterThread(QThread):
         rel = self._rel(item.source_path)
         return "_attachments/" + rel.as_posix()
 
+    def _attachments_dir(self, item: FileItem) -> Path:
+        """Folder for extracted embedded images."""
+        rel = self._rel(item.source_path)
+        return self.output_dir / "_attachments" / rel.parent
+
     def _copy_original(self, item: FileItem):
         dest = self._attachment_path(item)
         if dest is None:
@@ -124,48 +157,124 @@ class ConverterThread(QThread):
         if not dest.exists():
             shutil.copy2(item.source_path, dest)
 
-    def _ocr(self, img) -> str:
-        return ocr_image(img, self.ocr_lang, self.tesseract_cmd)
-
     # ------------------------------------------------------------------ #
-    #  Enrich & write (metadata + AI → frontmatter)
+    #  Per-item dispatch (uses converters package)
     # ------------------------------------------------------------------ #
 
-    def _enrich_and_write(self, item: FileItem, content: str, ocr_used: bool, pages: int):
-        """Extract metadata, optionally call LLM, then write the .md file."""
+    def _convert_item(self, item: FileItem, converter_kwargs: dict):
+        if item.file_type == FileType.OTHER:
+            if self.copy_originals:
+                self._copy_original(item)
+            return
 
-        # 1. Extract source metadata
+        if item.file_type == FileType.OLD_DOC:
+            self.log.emit(
+                f"POMINIĘTO {item.source_path.name}: {item.error}", "warn"
+            )
+            return
+
+        # Get the appropriate converter
+        converter = get_converter(item.file_type, **converter_kwargs)
+        if converter is None:
+            self.log.emit(
+                f"POMINIĘTO {item.source_path.name}: brak konwertera", "warn"
+            )
+            return
+
+        # Convert
+        result = converter.convert(item)
+
+        # Extract embedded images from DOCX/PPTX/PDF
+        embedded = self._extract_embedded(item)
+        if embedded:
+            self.attachment_extracted.emit(len(embedded), item.source_path.name)
+
+        # Write markdown
+        self._enrich_and_write(item, result.content, ocr_used=result.ocr_used,
+                               pages=result.pages, embedded_images=embedded)
+
+        # Copy original to attachments
+        if self.copy_originals:
+            self._copy_original(item)
+
+    # ------------------------------------------------------------------ #
+    #  Change detection
+    # ------------------------------------------------------------------ #
+
+    def _has_changed(self, item: FileItem) -> bool:
+        """Return True if the source file is newer/different than the existing .md."""
+        md_path = self._md_path(item)
+        if not md_path.exists():
+            return True
+
+        current_mtime = item.source_path.stat().st_mtime
+        current_mtime_str = datetime.fromtimestamp(
+            current_mtime, tz=timezone.utc
+        ).isoformat()
+
+        try:
+            existing_text = md_path.read_text(encoding="utf-8")
+            m = re.search(r'^source_mtime:\s*"([^"]*)"', existing_text, re.MULTILINE)
+            if m and m.group(1) == current_mtime_str:
+                return False
+        except Exception:
+            pass
+
+        current_hash = file_sha256(item.source_path)
+        try:
+            m = re.search(r'^source_hash:\s*"([^"]*)"', existing_text, re.MULTILINE)
+            if m and m.group(1) == current_hash:
+                return False
+        except Exception:
+            pass
+
+        return True
+
+    # ------------------------------------------------------------------ #
+    #  Enrich & write
+    # ------------------------------------------------------------------ #
+
+    def _enrich_and_write(self, item: FileItem, content: str, ocr_used: bool, pages: int,
+                          embedded_images: list[str] | None = None):
         source_meta = extract_metadata(item.source_path, item.file_type.value)
 
-        # 2. AI tags / summary (fire-and-forget on errors)
         ai_tags: list[str] = []
         summary = ""
 
-        if self._llm and content.strip() and content.strip() != "*Brak treści tekstowej.*":
+        if self._llm and self._should_use_llm(content):
             if self.ai_auto_tags:
                 try:
                     ai_tags = self._llm.generate_tags(content)
-                    self.log.emit(f"Tagi AI ({item.source_path.name}): {', '.join(ai_tags)}", "info")
+                    if ai_tags:
+                        self.log.emit(
+                            f"Tagi AI ({item.source_path.name}): {', '.join(ai_tags)}", "info"
+                        )
                 except Exception as e:
                     self.log.emit(f"Błąd generowania tagów: {e}", "warn")
+                    logger.warning("Tag generation error: %s", e)
 
             if self.ai_auto_summary:
                 try:
                     summary = self._llm.generate_summary(content)
                 except Exception as e:
                     self.log.emit(f"Błąd generowania podsumowania: {e}", "warn")
+                    logger.warning("Summary generation error: %s", e)
 
-        # 3. Merge tags: user tags first, then AI tags (no duplicates)
         all_tags = list(self.user_tags)
         for t in ai_tags:
             if t.lower() not in {x.lower() for x in all_tags}:
                 all_tags.append(t)
 
-        # 4. Write
+        source_mtime = datetime.fromtimestamp(
+            item.source_path.stat().st_mtime, tz=timezone.utc
+        ).isoformat()
+        source_hash = file_sha256(item.source_path)
+
         self._write_md(
             item, content, ocr_used=ocr_used, pages=pages,
             tags=all_tags, metadata=source_meta, custom_attrs=self.custom_attrs,
-            summary=summary,
+            summary=summary, source_mtime=source_mtime, source_hash=source_hash,
+            embedded_images=embedded_images,
         )
 
     def _write_md(
@@ -174,15 +283,30 @@ class ConverterThread(QThread):
         metadata: dict[str, str] | None = None,
         custom_attrs: dict[str, str] | None = None,
         summary: str = "",
+        source_mtime: str = "",
+        source_hash: str = "",
+        embedded_images: list[str] | None = None,
     ):
         md_path = self._md_path(item)
-        if self.update_mode == "skip" and md_path.exists():
+
+        if self.update_mode == "changed_only":
+            if not self._has_changed(item):
+                self.log.emit(f"POMINIĘTO (bez zmian) {item.source_path.name}", "info")
+                return
+        elif self.update_mode == "skip" and md_path.exists():
             self.log.emit(f"POMINIĘTO {item.source_path.name}", "warn")
             return
+
         md_path.parent.mkdir(parents=True, exist_ok=True)
         title = item.source_path.stem
         source_rel = self._rel(item.source_path).as_posix()
         att_rel = self._attachment_rel_str(item)
+
+        body = content.strip() if content.strip() else "*Brak treści tekstowej.*"
+        if embedded_images:
+            image_links = "\n\n".join(f"![[{ref}]]" for ref in embedded_images)
+            body += f"\n\n## Osadzone obrazy\n\n{image_links}"
+
         md = generate_markdown(
             title=title,
             source_rel=source_rel,
@@ -191,240 +315,104 @@ class ConverterThread(QThread):
             ocr_used=ocr_used,
             large_format=item.is_large_format,
             attachment_rel=att_rel,
-            content=content,
+            content=body,
             tags=tags,
             metadata=metadata,
             custom_attrs=custom_attrs,
             summary=summary,
+            source_mtime=source_mtime,
+            source_hash=source_hash,
         )
         md_path.write_text(md, encoding="utf-8")
         self.log.emit(f"OK  {item.source_path.name}", "info")
+        logger.info("Converted: %s", item.source_path)
 
     # ------------------------------------------------------------------ #
-    #  Per-item dispatch
+    #  Embedded image extraction
     # ------------------------------------------------------------------ #
 
-    def _convert_item(self, item: FileItem):
-        if item.file_type == FileType.OTHER:
-            if self.copy_originals:
-                self._copy_original(item)
-            return
-
-        if item.file_type in (FileType.PDF_TEXT, FileType.PDF_SCAN):
-            self._convert_pdf(item)
-        elif item.file_type == FileType.IMAGE:
-            self._convert_image(item)
-        elif item.file_type == FileType.DOCX:
-            self._convert_docx(item)
-        elif item.file_type == FileType.XLSX:
-            self._convert_xlsx(item)
-        elif item.file_type == FileType.PPTX:
-            self._convert_pptx(item)
-
-        if self.copy_originals:
-            self._copy_original(item)
-
-    def _needs_title_block_crop(self, item: FileItem) -> bool:
-        return item.is_large_format and item.drawing_mode == DrawingMode.RIGHT_SIDE
-
-    # ------------------------------------------------------------------ #
-    #  PDF
-    # ------------------------------------------------------------------ #
-
-    def _convert_pdf(self, item: FileItem):
-        if item.drawing_mode == DrawingMode.SKIP:
-            if self.copy_originals:
-                self._copy_original(item)
-            return
-
-        n = page_count(item.source_path)
-        crop_needed = self._needs_title_block_crop(item)
-        page_sections = []
-        any_ocr = False
-
-        if item.file_type == FileType.PDF_TEXT and not crop_needed:
-            pages_text = extract_text_from_pdf(item.source_path)
-            for pi, text in enumerate(pages_text):
-                if is_text_garbled(text):
-                    img = render_pdf_page(item.source_path, pi, dpi=RENDER_DPI)
-                    text = self._ocr(img)
-                    any_ocr = True
-                page_sections.append((pi + 1, text))
-        else:
-            dpi = RENDER_DPI_LARGE if item.is_large_format else RENDER_DPI
-            any_ocr = True
-            for pi in range(n):
-                img = render_pdf_page(item.source_path, pi, dpi=dpi)
-                if crop_needed:
-                    img = crop_title_block(img, dpi=dpi)
-                text = self._ocr(img)
-                page_sections.append((pi + 1, text))
-
-        content = self._join_pages(page_sections)
-        self._enrich_and_write(item, content, ocr_used=any_ocr, pages=n)
-
-    # ------------------------------------------------------------------ #
-    #  Image
-    # ------------------------------------------------------------------ #
-
-    def _convert_image(self, item: FileItem):
-        if item.drawing_mode == DrawingMode.SKIP:
-            if self.copy_originals:
-                self._copy_original(item)
-            return
-        img = open_image(item.source_path)
-        if self._needs_title_block_crop(item):
-            dpi = get_image_dpi(img, default=200)
-            img = crop_title_block(img, dpi=dpi)
-        content = self._ocr(img)
-        self._enrich_and_write(item, content, ocr_used=True, pages=1)
-
-    # ------------------------------------------------------------------ #
-    #  DOCX
-    # ------------------------------------------------------------------ #
-
-    def _convert_docx(self, item: FileItem):
+    def _extract_embedded(self, item: FileItem) -> list[str]:
+        """Extract embedded images and return relative paths for ![[...]] embeds."""
+        from app.utils.extract_attachments import (
+            extract_from_docx, extract_from_pptx, extract_from_pdf,
+        )
+        att_dir = self._attachments_dir(item)
         try:
-            from docx import Document
-            from docx.oxml.table import CT_Tbl
-            from docx.oxml.text.paragraph import CT_P
-            from docx.table import Table
-            from docx.text.paragraph import Paragraph
-
-            doc = Document(str(item.source_path))
-            lines = []
-            page_num = 1
-
-            for child in doc.element.body:
-                if isinstance(child, CT_P):
-                    para = Paragraph(child, doc)
-                    for br in child.iter():
-                        tag = br.tag.split('}')[-1] if '}' in br.tag else br.tag
-                        if tag == 'br' and br.get(
-                            '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}type'
-                        ) == 'page':
-                            page_num += 1
-                            lines.append(f"\n---\n\n## Strona {page_num}\n")
-                            break
-                    md_line = self._para_to_md(para)
-                    if md_line:
-                        lines.append(md_line)
-                elif isinstance(child, CT_Tbl):
-                    table = Table(child, doc)
-                    lines.append(self._docx_table_to_md(table))
-
-            content = "\n\n".join(l for l in lines if l)
-            self._enrich_and_write(item, content, ocr_used=False, pages=1)
+            if item.file_type == FileType.DOCX:
+                return extract_from_docx(item.source_path, att_dir)
+            elif item.file_type == FileType.PPTX:
+                return extract_from_pptx(item.source_path, att_dir)
+            elif item.file_type in (FileType.PDF_TEXT, FileType.PDF_SCAN):
+                return extract_from_pdf(item.source_path, att_dir)
         except Exception as e:
-            self._enrich_and_write(item, f"[Błąd konwersji DOCX: {e}]", ocr_used=False, pages=1)
-
-    def _para_to_md(self, para) -> str:
-        text = para.text.strip()
-        if not text:
-            return ""
-        style = para.style.name.lower() if para.style else ""
-        if "heading 1" in style:
-            return f"# {text}"
-        if "heading 2" in style:
-            return f"## {text}"
-        if "heading 3" in style:
-            return f"### {text}"
-        if "heading 4" in style:
-            return f"#### {text}"
-        return text
-
-    def _docx_table_to_md(self, table) -> str:
-        rows = []
-        for i, row in enumerate(table.rows):
-            cells = [c.text.strip().replace("|", "\\|").replace("\n", " ") for c in row.cells]
-            rows.append("| " + " | ".join(cells) + " |")
-            if i == 0:
-                rows.append("| " + " | ".join(["---"] * len(cells)) + " |")
-        return "\n".join(rows)
+            self.log.emit(f"Błąd wydobywania obrazów z {item.source_path.name}: {e}", "warn")
+            logger.warning("Embedded image extraction error: %s — %s", item.source_path, e)
+        return []
 
     # ------------------------------------------------------------------ #
-    #  XLSX
+    #  MOC generation
     # ------------------------------------------------------------------ #
 
-    def _convert_xlsx(self, item: FileItem):
-        try:
-            import openpyxl
-            wb = openpyxl.load_workbook(str(item.source_path), read_only=True, data_only=True)
-            sections = []
-            for sheet in wb.worksheets:
-                rows = list(sheet.iter_rows(values_only=True))
-                if not rows:
-                    continue
-                md_rows = []
-                for i, row in enumerate(rows):
-                    cells = [str(c) if c is not None else "" for c in row]
-                    md_rows.append("| " + " | ".join(cells) + " |")
-                    if i == 0:
-                        md_rows.append("| " + " | ".join(["---"] * len(cells)) + " |")
-                sections.append(f"## {sheet.title}\n\n" + "\n".join(md_rows))
-            content = "\n\n".join(sections)
-            self._enrich_and_write(item, content, ocr_used=False, pages=1)
-        except Exception as e:
-            self._enrich_and_write(item, f"[Błąd konwersji XLSX: {e}]", ocr_used=False, pages=1)
+    def _generate_moc_notes(self):
+        """Generate _index.md MOC notes for each folder in the output directory."""
+        self.log.emit("Generowanie indeksów MOC…", "info")
+        logger.info("Starting MOC generation for %s", self.output_dir)
 
-    # ------------------------------------------------------------------ #
-    #  PPTX
-    # ------------------------------------------------------------------ #
+        folders: dict[Path, list[Path]] = {}
+        for md_file in self.output_dir.rglob("*.md"):
+            if md_file.name.startswith("_index"):
+                continue
+            rel = md_file.relative_to(self.output_dir)
+            folder = rel.parent
+            folders.setdefault(folder, []).append(rel)
 
-    def _convert_pptx(self, item: FileItem):
-        try:
-            from pptx import Presentation
+        for folder, md_files in sorted(folders.items()):
+            moc_path = self.output_dir / folder / "_index.md"
+            lines = [
+                "---",
+                f'title: "Indeks – {folder.name or "Główny"}"',
+                f'generated: "{datetime.now(timezone.utc).isoformat()}"',
+                'type: moc',
+                "---",
+                "",
+                f"# {folder.name or 'Vault'}",
+                "",
+            ]
 
-            prs = Presentation(str(item.source_path))
-            slides_md = []
+            by_subfolder: dict[str, list[str]] = {}
+            for md_rel in sorted(md_files):
+                sub = str(md_rel.parent.relative_to(folder)) if md_rel.parent != folder else "."
+                name = md_rel.stem
+                by_subfolder.setdefault(sub, []).append(name)
 
-            for slide_num, slide in enumerate(prs.slides, 1):
-                slide_lines = [f"## Slajd {slide_num}\n"]
-                for shape in slide.shapes:
-                    if shape.has_text_frame:
-                        for para in shape.text_frame.paragraphs:
-                            text = para.text.strip()
-                            if not text:
-                                continue
-                            level = para.level or 0
-                            prefix = "  " * level + "- "
-                            slide_lines.append(f"{prefix}{text}")
+            for sub, names in sorted(by_subfolder.items()):
+                if sub != ".":
+                    lines.append(f"## {sub}")
+                    lines.append("")
+                for name in sorted(names):
+                    if sub == ".":
+                        lines.append(f"- [[{name}]]")
+                    else:
+                        lines.append(f"- [[{sub}/{name}]]")
+                lines.append("")
 
-                    if shape.has_table:
-                        table = shape.table
-                        slide_lines.append("")
-                        rows = []
-                        for ri, row in enumerate(table.rows):
-                            cells = [
-                                row.cells[ci].text.strip().replace("|", "\\|").replace("\n", " ")
-                                for ci in range(len(row.cells))
-                            ]
-                            rows.append("| " + " | ".join(cells) + " |")
-                            if ri == 0:
-                                rows.append("| " + " | ".join(["---"] * len(cells)) + " |")
-                        slide_lines.append("\n".join(rows))
-                        slide_lines.append("")
-
-                if len(slide_lines) > 1:
-                    slides_md.append("\n".join(slide_lines))
-
-            if not slides_md:
-                content = "*Prezentacja bez zawartości tekstowej.*"
-            else:
-                content = "\n\n---\n\n".join(slides_md)
-
-            self._enrich_and_write(item, content, ocr_used=False, pages=len(prs.slides))
-        except Exception as e:
-            self._enrich_and_write(item, f"[Błąd konwersji PPTX: {e}]", ocr_used=False, pages=1)
+            moc_path.parent.mkdir(parents=True, exist_ok=True)
+            moc_path.write_text("\n".join(lines), encoding="utf-8")
+            self.log.emit(f"MOC  {moc_path.relative_to(self.output_dir)}", "info")
 
     # ------------------------------------------------------------------ #
     #  Helpers
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def _join_pages(page_sections: list[tuple[int, str]]) -> str:
-        parts = []
-        for page_num, text in page_sections:
-            header = f"## Strona {page_num}"
-            parts.append(f"{header}\n\n{text.strip()}")
-        return "\n\n---\n\n".join(parts)
+    def _should_use_llm(content: str) -> bool:
+        stripped = content.strip()
+        if not stripped:
+            return False
+        if stripped == "*Brak treści tekstowej.*":
+            return False
+        if stripped.startswith("[Błąd"):
+            return False
+        if len(stripped) < 30:
+            return False
+        return True
