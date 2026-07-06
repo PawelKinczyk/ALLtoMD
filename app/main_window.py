@@ -17,12 +17,12 @@ from app.workers.watch_worker import WatchWorker
 from app.models.file_item import FileItem, DrawingMode
 from app.ui.ribbon import RibbonBar
 from app.ui.theme import apply_theme, set_theme, get_theme
+from app.utils.i18n import tr, get_language, set_language, LANG_PL, LANG_EN
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("AllTOMd – Konwerter do Obsidian")
         self.resize(960, 720)
 
         self._items: list[FileItem] = []
@@ -31,7 +31,9 @@ class MainWindow(QMainWindow):
         self._watch_worker: WatchWorker | None = None
         self._watch_converter: ConverterThread | None = None
         self._settings = QSettings("AllTOMd", "AllTOMd")
+        self._current_lang = get_language()
 
+        self.setWindowTitle(tr("window.title", self._current_lang))
         self._build_ui()
         self._check_deps()
 
@@ -40,8 +42,8 @@ class MainWindow(QMainWindow):
         if self._converter and self._converter.isRunning():
             answer = QMessageBox.question(
                 self,
-                "Konwersja w toku",
-                "Konwersja jest w toku. Czy na pewno chcesz przerwać i zamknąć aplikację?",
+                tr("dialog.conversion_in_progress", self._current_lang),
+                tr("dialog.confirm_exit", self._current_lang),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -84,13 +86,14 @@ class MainWindow(QMainWindow):
         # Status bar
         self.status = QStatusBar()
         self.setStatusBar(self.status)
-        self.status.showMessage("Gotowy.")
+        self.status.showMessage(tr("status.ready", self._current_lang))
 
         # --- Signals ----------------------------------------------------- #
 
         # Ribbon navigation
         self.ribbon.tab_changed.connect(self._on_tab_changed)
         self.ribbon.theme_btn.clicked.connect(self._toggle_theme)
+        self.ribbon.lang_btn.clicked.connect(self._toggle_language)
 
         # Setup tab signals
         self.setup_tab.scan_requested.connect(self._on_scan_requested)
@@ -119,7 +122,37 @@ class MainWindow(QMainWindow):
         apply_theme(QApplication.instance(), new_theme)
         self.ribbon.set_theme_icon(new_theme == "dark")
 
+    def _toggle_language(self):
+        """Toggle between Polish and English and update the entire UI."""
+        new_lang = LANG_EN if self._current_lang == LANG_PL else LANG_PL
+        self._current_lang = new_lang
+        set_language(new_lang)
+        self._retranslate_ui()
+
+    def _retranslate_ui(self):
+        """Retranslate all UI elements in the MainWindow and tabs."""
+        lang = self._current_lang
+
+        # Window title
+        self.setWindowTitle(tr("window.title", lang))
+
+        # Ribbon
+        self.ribbon.retranslate(lang)
+
+        # Status bar (only if idle — don't overwrite an active message)
+        if self.status.currentMessage() in (
+            tr("status.ready", LANG_PL), tr("status.ready", LANG_EN),
+        ):
+            self.status.showMessage(tr("status.ready", lang))
+
+        # Propagate to tabs that implement retranslate()
+        for tab in (self.setup_tab, self.progress_tab, self.preview_tab, self.search_tab):
+            retranslate_method = getattr(tab, "retranslate", None)
+            if retranslate_method is not None:
+                retranslate_method(lang)
+
     def _check_deps(self):
+        lang = self._current_lang
         # Try auto-detecting Tesseract first
         auto_path = find_tesseract()
         if auto_path:
@@ -127,26 +160,27 @@ class MainWindow(QMainWindow):
             ok, info = check_tesseract(tess_cmd or auto_path)
             if ok:
                 if tess_cmd:
-                    self.status.showMessage(f"Tesseract {info} (ścieżka użytkownika) – gotowy.")
+                    self.status.showMessage(
+                        tr("status.tesseract_user", lang).format(info)
+                    )
                 else:
-                    self.status.showMessage(f"Tesseract {info} – wykryto automatycznie: {auto_path}")
+                    self.status.showMessage(
+                        tr("status.tesseract_auto", lang).format(info, auto_path)
+                    )
                 return
 
         # No Tesseract found at all — warn the user
         tess_cmd = self.setup_tab.tesseract_cmd()
         ok, info = check_tesseract(tess_cmd)
         if ok:
-            self.status.showMessage(f"Tesseract {info} – gotowy.")
+            self.status.showMessage(
+                tr("status.tesseract_ok", lang).format(info)
+            )
         else:
             QMessageBox.warning(
                 self,
-                "Brak Tesseract OCR",
-                "Nie wykryto Tesseract OCR.\n\n"
-                "Pobierz: https://github.com/UB-Mannheim/tesseract/wiki\n"
-                "Wymagane języki: pol, eng\n\n"
-                "Możesz też wskazać tesseract.exe ręcznie w sekcji\n"
-                "\"Ścieżka do Tesseract OCR\" w zakładce Konfiguracja.\n\n"
-                f"Szczegóły: {info}",
+                tr("dialog.tesseract_missing", lang),
+                tr("dialog.tesseract_missing_msg", lang).format(info),
             )
 
     # ------------------------------------------------------------------ #
@@ -154,7 +188,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ #
 
     def _on_scan_requested(self, source_dir: Path):
-        self.status.showMessage("Skanowanie…")
+        self.status.showMessage(tr("status.scanning", self._current_lang))
         self.progress_tab.reset()
 
         self._scanner = ScannerThread(source_dir)
@@ -180,17 +214,19 @@ class MainWindow(QMainWindow):
         self.progress_tab.set_output_dir(self.setup_tab.output_dir())
         self.ribbon.set_current_index(1)   # switch to conversion tab
         self.stack.setCurrentIndex(1)
-        self.status.showMessage(f"Skanowanie zakończone. Znaleziono {len(items)} plików.")
+        self.status.showMessage(
+            tr("status.scan_done", self._current_lang).format(len(items))
+        )
 
     def _on_scan_cancelled(self):
         self._scanner = None
         self.setup_tab.unlock_scan()
-        self.status.showMessage("Skanowanie anulowane.")
+        self.status.showMessage(tr("status.scan_cancelled", self._current_lang))
 
     def _on_cancel_scan(self):
         if self._scanner and self._scanner.isRunning():
             self._scanner.requestInterruption()
-            self.status.showMessage("Anulowanie skanowania…")
+            self.status.showMessage(tr("status.scan_cancelling", self._current_lang))
 
     # ------------------------------------------------------------------ #
     #  Conversion
