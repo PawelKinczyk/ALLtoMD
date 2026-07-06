@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QProgressBar, QTextEdit, QTreeWidget,
     QTreeWidgetItem, QHeaderView, QAbstractItemView, QComboBox,
 )
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import pyqtSignal, Qt, QPropertyAnimation
 from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
 
 from app.models.file_item import FileItem, FileType, DrawingMode
@@ -77,11 +77,13 @@ class ProgressTab(QWidget):
     COL_PAGES = 3
     COL_SIZE = 4
     COL_DRAWING_MODE = 5
+    COL_STATUS = 6
 
     def __init__(self):
         super().__init__()
         self._output_dir: Path | None = None
         self._items: list[FileItem] = []
+        self._progress_anim: QPropertyAnimation | None = None
         self._build_ui()
 
     def _build_ui(self):

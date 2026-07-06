@@ -31,9 +31,14 @@ class DropLineEdit(QLineEdit):
         urls = event.mimeData().urls()
         if urls:
             path = urls[0].toLocalFile()
-            if Path(path).is_dir():
+            p = Path(path)
+            if p.is_dir():
                 self.setText(path)
                 self.folder_dropped.emit(path)
+            elif p.is_file():
+                parent = str(p.parent)
+                self.setText(parent)
+                self.folder_dropped.emit(parent)
 
 
 class SetupTab(QWidget):
