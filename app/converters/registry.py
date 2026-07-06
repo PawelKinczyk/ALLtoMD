@@ -11,6 +11,7 @@ from app.converters.xlsx import XlsxConverter
 from app.converters.pptx import PptxConverter
 from app.converters.text import TextConverter
 from app.converters.email import EmailConverter
+from app.converters.odf import LibreOfficeConverter
 
 
 _REGISTRY: dict[FileType, type[BaseConverter]] = {
@@ -28,6 +29,9 @@ _REGISTRY: dict[FileType, type[BaseConverter]] = {
     FileType.RTF:       TextConverter,
     FileType.EPUB:      TextConverter,
     FileType.EMAIL:     EmailConverter,
+    FileType.ODT:      LibreOfficeConverter,
+    FileType.ODS:      LibreOfficeConverter,
+    FileType.ODP:      LibreOfficeConverter,
 }
 
 
