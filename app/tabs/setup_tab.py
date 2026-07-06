@@ -1,3 +1,5 @@
+import json
+import re
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
@@ -5,7 +7,7 @@ from PyQt6.QtWidgets import (
     QLabel, QLineEdit, QPushButton, QFileDialog,
     QComboBox, QCheckBox, QFormLayout, QScrollArea,
     QTableWidget, QTableWidgetItem, QHeaderView,
-    QSizePolicy,
+    QSizePolicy, QMessageBox,
 )
 from PyQt6.QtCore import pyqtSignal, QSettings, Qt
 
@@ -257,6 +259,18 @@ class SetupTab(QWidget):
         btn_row.addWidget(self.cancel_scan_btn)
 
         layout.addLayout(btn_row)
+
+        # --- Settings export / import buttons ---
+        cfg_row = QHBoxLayout()
+        self.export_cfg_btn = QPushButton("Zapisz konfigurację…")
+        self.export_cfg_btn.clicked.connect(self._export_settings)
+        cfg_row.addWidget(self.export_cfg_btn)
+
+        self.import_cfg_btn = QPushButton("Wczytaj konfigurację…")
+        self.import_cfg_btn.clicked.connect(self._import_settings)
+        cfg_row.addWidget(self.import_cfg_btn)
+
+        layout.addLayout(cfg_row)
         layout.addStretch()
 
         scroll.setWidget(inner)
@@ -438,6 +452,108 @@ class SetupTab(QWidget):
     def unlock_scan(self):
         self.scan_btn.setEnabled(True)
         self.cancel_scan_btn.setEnabled(False)
+
+    # ------------------------------------------------------------------ #
+    #  Settings export / import
+    # ------------------------------------------------------------------ #
+
+    _KNOWN_SETTINGS_KEYS = frozenset({
+        "source_dir", "output_dir", "tesseract_cmd", "template_dir",
+        "ocr_lang", "copy_originals", "drawing_mode", "update_mode",
+        "generate_moc", "tags", "custom_attrs_count",
+        "folder_tags_enabled", "folder_tags_depth",
+        "ai_preset", "ai_endpoint", "ai_key", "ai_model",
+        "ai_tags", "ai_summary", "ai_max_chars",
+    })
+
+    @staticmethod
+    def _is_known_setting_key(key: str) -> bool:
+        """Return True if *key* is a recognised QSettings key."""
+        if key in SetupTab._KNOWN_SETTINGS_KEYS:
+            return True
+        if re.match(r"^custom_attr_(key|val)_\d+$", key):
+            return True
+        return False
+
+    def _export_settings(self):
+        """Save all QSettings to a JSON file selected by the user."""
+        self._save_settings()  # flush current UI state first
+        data = {}
+        for key in self._settings.allKeys():
+            data[key] = self._settings.value(key, "")
+        data = dict(sorted(data.items()))
+
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Zapisz konfigurację", "", "JSON (*.json)"
+        )
+        if not file_path:
+            return
+        try:
+            with open(file_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        except OSError as e:
+            QMessageBox.warning(
+                self, "Błąd zapisu",
+                f"Nie udało się zapisać pliku:\n{e}"
+            )
+
+    def _import_settings(self):
+        """Load settings from a JSON file into QSettings and refresh the UI."""
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Wczytaj konfigurację", "", "JSON (*.json)"
+        )
+        if not file_path:
+            return
+
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError) as e:
+            QMessageBox.warning(
+                self, "Błąd odczytu",
+                f"Nie udało się wczytać pliku:\n{e}"
+            )
+            return
+
+        if not isinstance(data, dict):
+            QMessageBox.warning(
+                self, "Nieprawidłowy format",
+                "Plik JSON musi zawierać obiekt (słownik) na najwyższym poziomie."
+            )
+            return
+
+        # Validate keys – warn about unknowns but let the user decide
+        unknown = [k for k in data if not self._is_known_setting_key(k)]
+        if unknown:
+            msg = (
+                "Plik zawiera nieznane klucze konfiguracji:\n\n"
+                f"{', '.join(unknown[:15])}"
+                f"{'…' if len(unknown) > 15 else ''}\n\n"
+                "Czy mimo to zaimportować?"
+            )
+            reply = QMessageBox.question(
+                self, "Nieznane klucze", msg,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+
+        # Confirm
+        reply = QMessageBox.question(
+            self, "Import konfiguracji",
+            "Czy na pewno zaimportować konfigurację?\n"
+            "Bieżące ustawienia zostaną nadpisane.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        # Write every key to QSettings
+        for key, value in data.items():
+            self._settings.setValue(key, value)
+
+        # Reload UI from the updated settings
+        self._load_settings()
 
     # ------------------------------------------------------------------ #
     #  Getters

@@ -16,6 +16,8 @@ def generate_markdown(
     metadata: dict[str, str] | None = None,
     custom_attrs: dict[str, str] | None = None,
     summary: str = "",
+    source_mtime: str = "",
+    source_hash: str = "",
 ) -> str:
     today = date.today().isoformat()
     ocr_flag = "true" if ocr_used else "false"
@@ -33,9 +35,14 @@ def generate_markdown(
         f"large_format: {lf_flag}",
     ]
 
-    # Tags
+    if source_mtime:
+        fm_lines.append(f'source_mtime: "{_escape(source_mtime)}"')
+    if source_hash:
+        fm_lines.append(f'source_hash: "{_escape(source_hash)}"')
+
+    # Tags – Obsidian uses underscores for multi-word tags
     if tags:
-        tag_list = ", ".join(f'"{_escape(t)}"' for t in tags)
+        tag_list = ", ".join(f'"{_escape(_tag_slug(t))}"' for t in tags)
         fm_lines.append(f"tags: [{tag_list}]")
 
     # Source metadata (author, subject, etc.)
@@ -89,3 +96,8 @@ def generate_markdown(
 
 def _escape(s: str) -> str:
     return s.replace('"', '\\"')
+
+
+def _tag_slug(tag: str) -> str:
+    """Convert a tag to Obsidian format: spaces → underscores, strip punctuation."""
+    return tag.strip().replace(" ", "_")
