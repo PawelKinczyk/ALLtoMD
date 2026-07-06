@@ -224,6 +224,8 @@ class MainWindow(QMainWindow):
             ai_auto_summary=self.setup_tab.ai_auto_summary(),
             ai_max_chars=self.setup_tab.ai_max_chars(),
             generate_moc=self.setup_tab.generate_moc(),
+            folder_tags_enabled=self.setup_tab.folder_tags_enabled(),
+            folder_tags_depth=self.setup_tab.folder_tags_depth(),
         )
         self._converter.progress.connect(self._on_convert_progress)
         self._converter.log.connect(self.progress_tab.append_log)

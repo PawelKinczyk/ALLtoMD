@@ -151,6 +151,23 @@ class SetupTab(QWidget):
         self.attrs_table.verticalHeader().setVisible(False)
         tags_layout.addWidget(self.attrs_table)
 
+        # Folder-based tags
+        folder_tags_row = QHBoxLayout()
+        self.folder_tags_cb = QCheckBox("Dodaj tagi ze ścieżki folderów")
+        self.folder_tags_cb.setChecked(False)
+        folder_tags_row.addWidget(self.folder_tags_cb)
+        folder_tags_row.addWidget(QLabel("Głębokość:"))
+        self.folder_tags_depth_spin = QSpinBox()
+        self.folder_tags_depth_spin.setRange(1, 10)
+        self.folder_tags_depth_spin.setValue(1)
+        self.folder_tags_depth_spin.setToolTip(
+            "Ile poziomów folderów (od góry) użyć jako tagi.\n"
+            "Np. finanse/faktury/2024 → depth=2 → tagi: finanse, faktury"
+        )
+        folder_tags_row.addWidget(self.folder_tags_depth_spin)
+        folder_tags_row.addStretch()
+        tags_layout.addLayout(folder_tags_row)
+
         layout.addWidget(tags_group)
 
         # --- AI / LLM ---
@@ -305,6 +322,10 @@ class SetupTab(QWidget):
                 self.attrs_table.setItem(row, 0, QTableWidgetItem(key))
                 self.attrs_table.setItem(row, 1, QTableWidgetItem(val))
 
+        # Folder tags
+        self.folder_tags_cb.setChecked(s.value("folder_tags_enabled", "false") == "true")
+        self.folder_tags_depth_spin.setValue(int(s.value("folder_tags_depth", "1")))
+
         # AI settings
         ai_preset = s.value("ai_preset", "Własny…")
         idx = self.ai_preset_combo.findText(ai_preset)
@@ -342,6 +363,10 @@ class SetupTab(QWidget):
         for i in range(self.attrs_table.rowCount(), old_count):
             s.remove(f"custom_attr_key_{i}")
             s.remove(f"custom_attr_val_{i}")
+
+        # Folder tags
+        s.setValue("folder_tags_enabled", "true" if self.folder_tags_cb.isChecked() else "false")
+        s.setValue("folder_tags_depth", str(self.folder_tags_depth_spin.value()))
 
         # AI settings
         s.setValue("ai_preset", self.ai_preset_combo.currentText())
@@ -451,6 +476,12 @@ class SetupTab(QWidget):
             if key:
                 result[key] = val
         return result
+
+    def folder_tags_enabled(self) -> bool:
+        return self.folder_tags_cb.isChecked()
+
+    def folder_tags_depth(self) -> int:
+        return self.folder_tags_depth_spin.value()
 
     # --- AI settings ---
 

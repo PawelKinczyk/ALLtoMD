@@ -46,6 +46,8 @@ class ConverterThread(QThread):
         ai_auto_summary: bool = False,
         ai_max_chars: int = 32_000,
         generate_moc: bool = False,
+        folder_tags_enabled: bool = False,
+        folder_tags_depth: int = 1,
     ):
         super().__init__()
         self.items = items
@@ -61,6 +63,10 @@ class ConverterThread(QThread):
         self.ai_auto_summary = ai_auto_summary
         self.ai_max_chars = ai_max_chars
         self.generate_moc = generate_moc
+        self.folder_tags_enabled = folder_tags_enabled
+        self.folder_tags_depth = folder_tags_depth
+        self._conversion_start_time: float | None = None
+        self._error_items: list[tuple[str, str]] = []  # (filename, error)
 
         # Create LLM client once — it's stateless and thread-safe
         self._llm = None
@@ -78,6 +84,10 @@ class ConverterThread(QThread):
     # ------------------------------------------------------------------ #
 
     def run(self):
+        import time
+        self._conversion_start_time = time.time()
+        self._error_items = []
+
         total = len(self.items)
         completed = 0
 
@@ -107,6 +117,7 @@ class ConverterThread(QThread):
                     item.converted = True
                 except Exception as e:
                     item.error = str(e)
+                    self._error_items.append((item.source_path.name, str(e)))
                     self.log.emit(f"BŁĄD {item.source_path.name}: {e}", "error")
                     logger.error("Conversion error: %s — %s", item.source_path, e)
 
@@ -119,6 +130,12 @@ class ConverterThread(QThread):
             except Exception as e:
                 self.log.emit(f"Błąd generowania MOC: {e}", "warn")
                 logger.warning("MOC generation error: %s", e)
+
+        # Generate conversion report
+        try:
+            self._write_conversion_report(start_time=self._conversion_start_time or 0)
+        except Exception as e:
+            self.log.emit(f"Błąd generowania raportu: {e}", "warn")
 
         self.finished.emit()
 
@@ -236,7 +253,17 @@ class ConverterThread(QThread):
                     self.log.emit(f"Błąd generowania podsumowania: {e}", "warn")
                     logger.warning("Summary generation error: %s", e)
 
-        all_tags = list(self.user_tags)
+        # Folder-based tags
+        folder_tags: list[str] = []
+        if self.folder_tags_enabled:
+            try:
+                rel = self._rel(item.source_path)
+                parts = rel.parent.parts[:self.folder_tags_depth]
+                folder_tags = [p.lower().replace(" ", "_") for p in parts if p]
+            except Exception:
+                pass
+
+        all_tags = folder_tags + list(self.user_tags)
         for t in ai_tags:
             if t.lower() not in {x.lower() for x in all_tags}:
                 all_tags.append(t)
@@ -335,6 +362,49 @@ class ConverterThread(QThread):
             self.output_dir,
             log_callback=self.log.emit,
         )
+
+    # ------------------------------------------------------------------ #
+    #  Conversion report
+    # ------------------------------------------------------------------ #
+
+    def _write_conversion_report(self, start_time: float):
+        """Write _conversion_report.md to the output directory."""
+        import time
+        elapsed = time.time() - start_time
+        elapsed_str = f"{int(elapsed // 60)}m {int(elapsed % 60)}s"
+
+        ok_count = sum(1 for i in self.items if i.converted and not i.error)
+        skipped_count = sum(1 for i in self.items if not i.converted and not i.error)
+        error_count = len(self._error_items)
+
+        lines = [
+            "# Raport konwersji",
+            "",
+            f"**Data:** {datetime.now(timezone.utc).isoformat()}",
+            f"**Folder źródłowy:** {self.source_dir}",
+            f"**Folder wyjściowy:** {self.output_dir}",
+            "",
+            "| Status | Liczba |",
+            "|--------|--------|",
+            f"| ✅ Skonwertowane | {ok_count} |",
+            f"| ⏭️ Pominięte | {skipped_count} |",
+            f"| ❌ Błędy | {error_count} |",
+            f"| **Razem** | **{len(self.items)}** |",
+            "",
+            f"**Czas konwersji:** {elapsed_str}",
+            f"**Język OCR:** {self.ocr_lang}",
+            "",
+        ]
+
+        if self._error_items:
+            lines.append("## Błędy")
+            lines.append("")
+            for fname, err in self._error_items:
+                lines.append(f"- `{fname}` — {err}")
+
+        report_path = self.output_dir / "_conversion_report.md"
+        report_path.write_text("\n".join(lines), encoding="utf-8")
+        self.log.emit(f"Raport  {report_path.relative_to(self.output_dir)}", "info")
 
     # ------------------------------------------------------------------ #
     #  Helpers
