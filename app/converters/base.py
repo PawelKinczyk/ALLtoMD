@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import abc
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from PIL import Image
 
@@ -20,7 +20,7 @@ class ConvertResult:
     embedded_images: list[str] = field(default_factory=list)
 
 
-class BaseConverter:
+class BaseConverter(abc.ABC):
     """Common logic shared by all format converters.
 
     Subclasses implement ``convert(item) -> ConvertResult``.
@@ -40,9 +40,10 @@ class BaseConverter:
     #  Public API
     # ------------------------------------------------------------------ #
 
+    @abc.abstractmethod
     def convert(self, item: FileItem) -> ConvertResult:
         """Convert a single file. Must be overridden by subclasses."""
-        raise NotImplementedError
+        ...
 
     # ------------------------------------------------------------------ #
     #  Shared helpers
