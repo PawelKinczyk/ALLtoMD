@@ -53,8 +53,8 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_EN: "Switch to dark theme",
     },
     "ribbon.lang": {
-        LANG_PL: "Przełącz język na angielski",
-        LANG_EN: "Switch language to Polish",
+        LANG_PL: "Przełącz na angielski (EN)",
+        LANG_EN: "Switch to Polish (PL)",
     },
 
     # ---- Status bar ---- #
@@ -110,17 +110,9 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Konwersja (watch): {0}",
         LANG_EN: "Converting (watch): {0}",
     },
-    "status.tesseract_ok": {
-        LANG_PL: "Tesseract {0} – gotowy.",
-        LANG_EN: "Tesseract {0} – ready.",
-    },
-    "status.tesseract_auto": {
-        LANG_PL: "Tesseract {0} – wykryto automatycznie: {1}",
-        LANG_EN: "Tesseract {0} – auto-detected: {1}",
-    },
-    "status.tesseract_user": {
-        LANG_PL: "Tesseract {0} (ścieżka użytkownika) – gotowy.",
-        LANG_EN: "Tesseract {0} (user path) – ready.",
+    "status.tesseract_found": {
+        LANG_PL: "Tesseract {0} – wykryto: {1}",
+        LANG_EN: "Tesseract {0} – detected: {1}",
     },
     "status.attachment_extracted": {
         LANG_PL: "Wydobyto {0} obraz(ów) z {1}",
@@ -178,18 +170,12 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: (
             "Nie wykryto Tesseract OCR.\n\n"
             "Pobierz: https://github.com/UB-Mannheim/tesseract/wiki\n"
-            "Wymagane języki: pol, eng\n\n"
-            "Możesz też wskazać tesseract.exe ręcznie w sekcji\n"
-            "\"Ścieżka do Tesseract OCR\" w zakładce Konfiguracja.\n\n"
-            "Szczegóły: {0}"
+            "Wymagane języki: pol, eng"
         ),
         LANG_EN: (
             "Tesseract OCR not detected.\n\n"
             "Download: https://github.com/UB-Mannheim/tesseract/wiki\n"
-            "Required languages: pol, eng\n\n"
-            "You can also point to tesseract.exe manually in the\n"
-            "\"Tesseract OCR path\" section of the Setup tab.\n\n"
-            "Details: {0}"
+            "Required languages: pol, eng"
         ),
     },
 
@@ -198,11 +184,619 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "AllTOMd – Konwerter do Obsidian",
         LANG_EN: "AllTOMd – Obsidian Converter",
     },
-}
 
-# --------------------------------------------------------------------------- #
-#  QSettings helper (cached instance)
-# --------------------------------------------------------------------------- #
+    # ================================================================ #
+    #  Setup Tab
+    # ================================================================ #
+
+    # -- GroupBox titles -- #
+    "setup.source_folder": {
+        LANG_PL: "Folder źródłowy",
+        LANG_EN: "Source folder",
+    },
+    "setup.output_folder": {
+        LANG_PL: "Folder wyjściowy (Obsidian vault)",
+        LANG_EN: "Output folder (Obsidian vault)",
+    },
+    "setup.template_folder": {
+        LANG_PL: "Folder szablonów (opcjonalnie)",
+        LANG_EN: "Template folder (optional)",
+    },
+    "setup.conversion_options": {
+        LANG_PL: "Opcje konwersji",
+        LANG_EN: "Conversion options",
+    },
+    "setup.tags_attributes": {
+        LANG_PL: "Tagi i atrybuty",
+        LANG_EN: "Tags & attributes",
+    },
+    "setup.ai_llm": {
+        LANG_PL: "AI / LLM (generowanie tagów i podsumowań)",
+        LANG_EN: "AI / LLM (tag & summary generation)",
+    },
+    "setup.watch_mode": {
+        LANG_PL: "Watch mode (automatyczne wykrywanie)",
+        LANG_EN: "Watch mode (automatic detection)",
+    },
+
+    # -- Placeholders -- #
+    "setup.src_placeholder": {
+        LANG_PL: "Wybierz folder z dokumentami...",
+        LANG_EN: "Select document folder...",
+    },
+    "setup.out_placeholder": {
+        LANG_PL: "Wybierz lub utwórz folder vault...",
+        LANG_EN: "Select or create vault folder...",
+    },
+    "setup.template_placeholder": {
+        LANG_PL: "Zostaw puste, aby używać domyślnego formatowania",
+        LANG_EN: "Leave empty to use default formatting",
+    },
+    "setup.tags_placeholder": {
+        LANG_PL: "np. faktura, 2024, ważne, projektX",
+        LANG_EN: "e.g. invoice, 2024, important, projectX",
+    },
+    "setup.ai_key_placeholder": {
+        LANG_PL: "sk-... (dla Ollama/LM Studio zostaw puste)",
+        LANG_EN: "sk-... (leave empty for Ollama/LM Studio)",
+    },
+    "setup.ai_model_placeholder": {
+        LANG_PL: "gpt-4o / llama3 / mistral",
+        LANG_EN: "gpt-4o / llama3 / mistral",
+    },
+
+    # -- Buttons -- #
+    "setup.browse": {
+        LANG_PL: "Przeglądaj…",
+        LANG_EN: "Browse…",
+    },
+    "setup.scan": {
+        LANG_PL: "Skanuj folder źródłowy",
+        LANG_EN: "Scan source folder",
+    },
+    "setup.cancel_scan": {
+        LANG_PL: "Anuluj skanowanie",
+        LANG_EN: "Cancel scan",
+    },
+    "setup.export_config": {
+        LANG_PL: "Zapisz konfigurację…",
+        LANG_EN: "Save configuration…",
+    },
+    "setup.import_config": {
+        LANG_PL: "Wczytaj konfigurację…",
+        LANG_EN: "Load configuration…",
+    },
+    "setup.add_attr": {
+        LANG_PL: "+ Dodaj",
+        LANG_EN: "+ Add",
+    },
+    "setup.del_attr": {
+        LANG_PL: "– Usuń",
+        LANG_EN: "– Remove",
+    },
+
+    # -- Form labels -- #
+    "setup.ocr_lang_label": {
+        LANG_PL: "Język OCR:",
+        LANG_EN: "OCR language:",
+    },
+    "setup.drawing_mode_label": {
+        LANG_PL: "Rysunki wielkoformatowe:",
+        LANG_EN: "Large-format drawings:",
+    },
+    "setup.update_mode_label": {
+        LANG_PL: "Tryb aktualizacji:",
+        LANG_EN: "Update mode:",
+    },
+    "setup.tags_label": {
+        LANG_PL: "Tagi (po przecinku):",
+        LANG_EN: "Tags (comma separated):",
+    },
+    "setup.custom_attrs_label": {
+        LANG_PL: "Atrybuty niestandardowe:",
+        LANG_EN: "Custom attributes:",
+    },
+    "setup.depth_label": {
+        LANG_PL: "Głębokość:",
+        LANG_EN: "Depth:",
+    },
+    "setup.ai_service_label": {
+        LANG_PL: "Serwis AI:",
+        LANG_EN: "AI service:",
+    },
+    "setup.ai_endpoint_label": {
+        LANG_PL: "API endpoint:",
+        LANG_EN: "API endpoint:",
+    },
+    "setup.ai_key_label": {
+        LANG_PL: "API key:",
+        LANG_EN: "API key:",
+    },
+    "setup.ai_model_label": {
+        LANG_PL: "Model:",
+        LANG_EN: "Model:",
+    },
+    "setup.ai_max_chars_label": {
+        LANG_PL: "Max długość kontekstu (znaki):",
+        LANG_EN: "Max context length (chars):",
+    },
+
+    # -- Checkboxes -- #
+    "setup.copy_originals": {
+        LANG_PL: "Kopiuj oryginalne pliki do vault",
+        LANG_EN: "Copy original files to vault",
+    },
+    "setup.generate_moc": {
+        LANG_PL: "Generuj notatkę-indeks (MOC) po konwersji",
+        LANG_EN: "Generate index note (MOC) after conversion",
+    },
+    "setup.folder_tags": {
+        LANG_PL: "Dodaj tagi ze ścieżki folderów",
+        LANG_EN: "Add tags from folder path",
+    },
+    "setup.ai_auto_tags": {
+        LANG_PL: "Auto-generuj tagi",
+        LANG_EN: "Auto-generate tags",
+    },
+    "setup.ai_auto_summary": {
+        LANG_PL: "Generuj podsumowanie",
+        LANG_EN: "Generate summary",
+    },
+    "setup.watch_enabled": {
+        LANG_PL: "Monitoruj folder źródłowy (watch mode)",
+        LANG_EN: "Monitor source folder (watch mode)",
+    },
+    "setup.auto_convert": {
+        LANG_PL: "Automatycznie konwertuj nowe pliki",
+        LANG_EN: "Auto-convert new files",
+    },
+
+    # -- Table headers -- #
+    "setup.attr_key": {
+        LANG_PL: "Klucz",
+        LANG_EN: "Key",
+    },
+    "setup.attr_value": {
+        LANG_PL: "Wartość",
+        LANG_EN: "Value",
+    },
+
+    # -- ComboBox: drawing modes -- #
+    "setup.drawing_full": {
+        LANG_PL: "Cały dokument (full)",
+        LANG_EN: "Full document (full)",
+    },
+    "setup.drawing_right_side": {
+        LANG_PL: "Tylko tabela rysunkowa – A4 prawy dolny róg (right_side)",
+        LANG_EN: "Drawing table only – A4 bottom-right (right_side)",
+    },
+    "setup.drawing_skip": {
+        LANG_PL: "Pomiń rysunki wielkoformatowe (skip)",
+        LANG_EN: "Skip large-format drawings (skip)",
+    },
+
+    # -- ComboBox: update modes -- #
+    "setup.update_overwrite": {
+        LANG_PL: "Nadpisz wszystkie",
+        LANG_EN: "Overwrite all",
+    },
+    "setup.update_changed": {
+        LANG_PL: "Tylko zmienione (wg daty i hash)",
+        LANG_EN: "Only changed (by date & hash)",
+    },
+    "setup.update_skip": {
+        LANG_PL: "Pomiń istniejące .md (aktualizacja)",
+        LANG_EN: "Skip existing .md (update)",
+    },
+
+    # -- AI presets (display names only) -- #
+    "setup.ai_preset_custom": {
+        LANG_PL: "Własny…",
+        LANG_EN: "Custom…",
+    },
+    "setup.ai_preset_openai": {
+        LANG_PL: "OpenAI",
+        LANG_EN: "OpenAI",
+    },
+    "setup.ai_preset_ollama": {
+        LANG_PL: "Ollama (lokalny)",
+        LANG_EN: "Ollama (local)",
+    },
+    "setup.ai_preset_lmstudio": {
+        LANG_PL: "LM Studio (lokalny)",
+        LANG_EN: "LM Studio (local)",
+    },
+
+    # -- Tooltips -- #
+    "setup.folder_tags_depth_tooltip": {
+        LANG_PL: (
+            "Ile poziomów folderów (od góry) użyć jako tagi.\n"
+            "Np. finanse/faktury/2024 → depth=2 → tagi: finanse, faktury"
+        ),
+        LANG_EN: (
+            "How many folder levels (from the top) to use as tags.\n"
+            "E.g. finances/invoices/2024 → depth=2 → tags: finances, invoices"
+        ),
+    },
+    "setup.ai_max_chars_tooltip": {
+        LANG_PL: (
+            "Maksymalna liczba znaków dokumentu wysyłana do modelu.\n"
+            "Dla modeli lokalnych (Ollama/LM Studio) ustaw mniejszą wartość\n"
+            "np. 8000 znaków ≈ 2000 tokenów."
+        ),
+        LANG_EN: (
+            "Maximum number of document characters sent to the model.\n"
+            "For local models (Ollama/LM Studio) set a lower value,\n"
+            "e.g. 8000 chars ≈ 2000 tokens."
+        ),
+    },
+
+    # -- File dialogs -- #
+    "setup.dialog_source": {
+        LANG_PL: "Wybierz folder źródłowy",
+        LANG_EN: "Select source folder",
+    },
+    "setup.dialog_output": {
+        LANG_PL: "Wybierz folder vault",
+        LANG_EN: "Select vault folder",
+    },
+    "setup.dialog_templates": {
+        LANG_PL: "Wybierz folder z szablonami",
+        LANG_EN: "Select templates folder",
+    },
+    "setup.dialog_save_config": {
+        LANG_PL: "Zapisz konfigurację",
+        LANG_EN: "Save configuration",
+    },
+    "setup.dialog_load_config": {
+        LANG_PL: "Wczytaj konfigurację",
+        LANG_EN: "Load configuration",
+    },
+
+    # -- Import/Export messages -- #
+    "setup.error_save": {
+        LANG_PL: "Błąd zapisu",
+        LANG_EN: "Save error",
+    },
+    "setup.error_save_msg": {
+        LANG_PL: "Nie udało się zapisać pliku:\n{0}",
+        LANG_EN: "Failed to save file:\n{0}",
+    },
+    "setup.error_load": {
+        LANG_PL: "Błąd odczytu",
+        LANG_EN: "Load error",
+    },
+    "setup.error_load_msg": {
+        LANG_PL: "Nie udało się wczytać pliku:\n{0}",
+        LANG_EN: "Failed to load file:\n{0}",
+    },
+    "setup.invalid_format": {
+        LANG_PL: "Nieprawidłowy format",
+        LANG_EN: "Invalid format",
+    },
+    "setup.invalid_format_msg": {
+        LANG_PL: "Plik JSON musi zawierać obiekt (słownik) na najwyższym poziomie.",
+        LANG_EN: "JSON file must contain an object (dictionary) at the top level.",
+    },
+    "setup.unknown_keys": {
+        LANG_PL: "Nieznane klucze",
+        LANG_EN: "Unknown keys",
+    },
+    "setup.unknown_keys_msg": {
+        LANG_PL: (
+            "Plik zawiera nieznane klucze konfiguracji:\n\n"
+            "{0}{1}\n\n"
+            "Czy mimo to zaimportować?"
+        ),
+        LANG_EN: (
+            "File contains unknown configuration keys:\n\n"
+            "{0}{1}\n\n"
+            "Import anyway?"
+        ),
+    },
+    "setup.import_config_title": {
+        LANG_PL: "Import konfiguracji",
+        LANG_EN: "Import configuration",
+    },
+    "setup.import_config_confirm": {
+        LANG_PL: (
+            "Czy na pewno zaimportować konfigurację?\n"
+            "Bieżące ustawienia zostaną nadpisane."
+        ),
+        LANG_EN: (
+            "Are you sure you want to import the configuration?\n"
+            "Current settings will be overwritten."
+        ),
+    },
+
+    # ================================================================ #
+    #  Progress Tab
+    # ================================================================ #
+
+    "progress.ready": {
+        LANG_PL: "Gotowy do konwersji.",
+        LANG_EN: "Ready for conversion.",
+    },
+    "progress.file": {
+        LANG_PL: "Nazwa pliku",
+        LANG_EN: "File name",
+    },
+    "progress.type": {
+        LANG_PL: "Typ",
+        LANG_EN: "Type",
+    },
+    "progress.pages": {
+        LANG_PL: "Stron",
+        LANG_EN: "Pages",
+    },
+    "progress.size": {
+        LANG_PL: "Rozmiar",
+        LANG_EN: "Size",
+    },
+    "progress.drawing_mode": {
+        LANG_PL: "Tryb rysunku",
+        LANG_EN: "Drawing mode",
+    },
+    "progress.status": {
+        LANG_PL: "Status",
+        LANG_EN: "Status",
+    },
+    "progress.select_all": {
+        LANG_PL: "Zaznacz wszystkie",
+        LANG_EN: "Select all",
+    },
+    "progress.deselect_all": {
+        LANG_PL: "Odznacz wszystkie",
+        LANG_EN: "Deselect all",
+    },
+    "progress.start": {
+        LANG_PL: "Rozpocznij konwersję",
+        LANG_EN: "Start conversion",
+    },
+    "progress.cancel": {
+        LANG_PL: "Anuluj konwersję",
+        LANG_EN: "Cancel conversion",
+    },
+    "progress.open_output": {
+        LANG_PL: "Otwórz folder wynikowy",
+        LANG_EN: "Open output folder",
+    },
+    "progress.clear_log": {
+        LANG_PL: "Wyczyść log",
+        LANG_EN: "Clear log",
+    },
+    "progress.open_obsidian": {
+        LANG_PL: "Otwórz w Obsidianie",
+        LANG_EN: "Open in Obsidian",
+    },
+    "progress.not_vault": {
+        LANG_PL: "Folder nie jest vaultem Obsidian (brak folderu .obsidian)",
+        LANG_EN: "Not an Obsidian vault (.obsidian folder missing)",
+    },
+    "progress.conversion_done": {
+        LANG_PL: "Konwersja zakończona.",
+        LANG_EN: "Conversion finished.",
+    },
+    "progress.conversion_done_log": {
+        LANG_PL: "=== Konwersja zakończona ===",
+        LANG_EN: "=== Conversion finished ===",
+    },
+    "progress.found_files": {
+        LANG_PL: "Znaleziono {0} plików, w tym {1} rysunków wielkoformatowych.",
+        LANG_EN: "Found {0} files, including {1} large-format drawings.",
+    },
+    "progress.selected_count": {
+        LANG_PL: "Wybrano {0} z {1} plików do konwersji.",
+        LANG_EN: "Selected {0} of {1} files for conversion.",
+    },
+
+    # -- File type labels -- #
+    "filetype.pdf_text": {
+        LANG_PL: "PDF (tekst)",
+        LANG_EN: "PDF (text)",
+    },
+    "filetype.pdf_scan": {
+        LANG_PL: "PDF (skan)",
+        LANG_EN: "PDF (scan)",
+    },
+    "filetype.image": {
+        LANG_PL: "Obraz",
+        LANG_EN: "Image",
+    },
+    "filetype.docx": {
+        LANG_PL: "DOCX",
+        LANG_EN: "DOCX",
+    },
+    "filetype.xlsx": {
+        LANG_PL: "XLSX",
+        LANG_EN: "XLSX",
+    },
+    "filetype.pptx": {
+        LANG_PL: "PPTX",
+        LANG_EN: "PPTX",
+    },
+    "filetype.txt": {
+        LANG_PL: "TXT",
+        LANG_EN: "TXT",
+    },
+    "filetype.markdown": {
+        LANG_PL: "Markdown",
+        LANG_EN: "Markdown",
+    },
+    "filetype.csv": {
+        LANG_PL: "CSV",
+        LANG_EN: "CSV",
+    },
+    "filetype.html": {
+        LANG_PL: "HTML",
+        LANG_EN: "HTML",
+    },
+    "filetype.rtf": {
+        LANG_PL: "RTF",
+        LANG_EN: "RTF",
+    },
+    "filetype.epub": {
+        LANG_PL: "EPUB",
+        LANG_EN: "EPUB",
+    },
+    "filetype.email": {
+        LANG_PL: "E-mail",
+        LANG_EN: "E-mail",
+    },
+    "filetype.odt": {
+        LANG_PL: "ODT",
+        LANG_EN: "ODT",
+    },
+    "filetype.ods": {
+        LANG_PL: "ODS",
+        LANG_EN: "ODS",
+    },
+    "filetype.odp": {
+        LANG_PL: "ODP",
+        LANG_EN: "ODP",
+    },
+    "filetype.heic": {
+        LANG_PL: "HEIC",
+        LANG_EN: "HEIC",
+    },
+    "filetype.old_doc": {
+        LANG_PL: "Stary Office",
+        LANG_EN: "Legacy Office",
+    },
+    "filetype.other": {
+        LANG_PL: "Inny",
+        LANG_EN: "Other",
+    },
+
+    # -- Drawing mode labels -- #
+    "drawing.full": {
+        LANG_PL: "Cały dokument",
+        LANG_EN: "Full document",
+    },
+    "drawing.right_side": {
+        LANG_PL: "Tabela rysunkowa",
+        LANG_EN: "Drawing table",
+    },
+    "drawing.skip": {
+        LANG_PL: "Pomiń",
+        LANG_EN: "Skip",
+    },
+
+    # ================================================================ #
+    #  Preview Tab
+    # ================================================================ #
+
+    "preview.title": {
+        LANG_PL: "Podgląd Markdown",
+        LANG_EN: "Markdown Preview",
+    },
+    "preview.back": {
+        LANG_PL: "◀ Powrót do konwersji",
+        LANG_EN: "◀ Back to conversion",
+    },
+    "preview.back_tooltip": {
+        LANG_PL: "Wróć do listy plików",
+        LANG_EN: "Return to file list",
+    },
+    "preview.preview_of": {
+        LANG_PL: "Podgląd: {0}",
+        LANG_EN: "Preview: {0}",
+    },
+    "preview.converting": {
+        LANG_PL: "Konwertowanie…",
+        LANG_EN: "Converting…",
+    },
+    "preview.generating": {
+        LANG_PL: "Trwa generowanie podglądu…",
+        LANG_EN: "Generating preview…",
+    },
+    "preview.info": {
+        LANG_PL: "To jest podgląd pojedynczego pliku. Wróć do konwersji, aby zapisać wszystkie pliki.",
+        LANG_EN: "This is a single file preview. Return to conversion to save all files.",
+    },
+    "preview.error_title": {
+        LANG_PL: "Błąd podglądu",
+        LANG_EN: "Preview error",
+    },
+    "preview.error_prefix": {
+        LANG_PL: "[Błąd generowania podglądu]",
+        LANG_EN: "[Preview generation error]",
+    },
+
+    # ================================================================ #
+    #  Search Tab
+    # ================================================================ #
+
+    "search.title": {
+        LANG_PL: "Szukaj w skonwertowanych plikach",
+        LANG_EN: "Search in converted files",
+    },
+    "search.placeholder": {
+        LANG_PL: "Wpisz szukaną frazę…",
+        LANG_EN: "Enter search phrase…",
+    },
+    "search.button": {
+        LANG_PL: "Szukaj",
+        LANG_EN: "Search",
+    },
+    "search.enter_query": {
+        LANG_PL: "Wpisz szukaną frazę.",
+        LANG_EN: "Enter a search phrase.",
+    },
+    "search.no_output_dir": {
+        LANG_PL: "Nie skonfigurowano folderu wyjściowego.",
+        LANG_EN: "No output folder configured.",
+    },
+    "search.output_not_exist": {
+        LANG_PL: "Folder wyjściowy nie istnieje.",
+        LANG_EN: "Output folder does not exist.",
+    },
+    "search.searching": {
+        LANG_PL: "Szukanie…",
+        LANG_EN: "Searching…",
+    },
+    "search.no_results": {
+        LANG_PL: "Brak wyników.",
+        LANG_EN: "No results.",
+    },
+    "search.results_count": {
+        LANG_PL: "Znaleziono {0} wyników.",
+        LANG_EN: "Found {0} results.",
+    },
+
+    # ================================================================ #
+    #  Progress Tab – Filter & Select
+    # ================================================================ #
+
+    "progress.filter_placeholder": {
+        LANG_PL: "Filtruj pliki…",
+        LANG_EN: "Filter files…",
+    },
+    "progress.filter_all_types": {
+        LANG_PL: "Wszystkie typy",
+        LANG_EN: "All types",
+    },
+    "progress.invert": {
+        LANG_PL: "Odwróć",
+        LANG_EN: "Invert",
+    },
+    "progress.select_type": {
+        LANG_PL: "Zaznacz wg typu",
+        LANG_EN: "Select by type",
+    },
+    "progress.unsupported_count": {
+        LANG_PL: "{0} nieobsługiwanych",
+        LANG_EN: "{0} unsupported",
+    },
+    "progress.stats_format": {
+        LANG_PL: "{0} plików · {1} wybrano{2}",
+        LANG_EN: "{0} files · {1} selected{2}",
+    },
+    "progress.unsupported_hint": {
+        LANG_PL: "⚠ Pliki nieobsługiwane (nie zostaną skonwertowane)",
+        LANG_EN: "⚠ Unsupported files (will not be converted)",
+    },
+}
 
 _settings: QSettings | None = None
 
@@ -228,7 +822,9 @@ def set_language(lang: str) -> None:
     """Persist the chosen language to QSettings."""
     if lang not in SUPPORTED_LANGUAGES:
         lang = DEFAULT_LANGUAGE
-    _get_settings().setValue("language", lang)
+    s = _get_settings()
+    s.setValue("language", lang)
+    s.sync()
 
 
 def tr(key: str, lang: str | None = None) -> str:

@@ -1,5 +1,6 @@
 import sys
-from PyQt6.QtWidgets import QApplication
+import traceback
+from PyQt6.QtWidgets import QApplication, QMessageBox
 from PyQt6.QtGui import QPalette, QColor
 from PyQt6.QtCore import Qt, QSettings
 
@@ -16,6 +17,17 @@ logging.basicConfig(
         logging.StreamHandler(),
     ],
 )
+
+
+def _exception_hook(exc_type, exc_value, exc_tb):
+    """Global exception handler — logs and shows a dialog on unhandled errors."""
+    tb_str = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+    logging.critical(f"Unhandled exception:\n{tb_str}")
+    QMessageBox.critical(None, "Błąd krytyczny / Critical Error",
+                         f"Unhandled exception:\n\n{tb_str}")
+    sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+sys.excepthook = _exception_hook
 
 
 def apply_dark_theme(app: QApplication):

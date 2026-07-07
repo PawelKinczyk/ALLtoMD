@@ -106,6 +106,9 @@ class MainWindow(QMainWindow):
         self.progress_tab.preview_requested.connect(self._on_preview_requested)
         self.progress_tab.file_dropped.connect(self._on_file_dropped)
 
+        # Preview tab signals
+        self.preview_tab.back_btn.clicked.connect(self._on_back_to_conversion)
+
         # Apply initial theme icon
         theme = get_theme()
         self.ribbon.set_theme_icon(theme == "dark")
@@ -118,6 +121,11 @@ class MainWindow(QMainWindow):
 
     def _on_tab_changed(self, idx: int):
         self.stack.setCurrentIndex(idx)
+
+    def _on_back_to_conversion(self):
+        """Return from preview tab to conversion/progress tab."""
+        self.stack.setCurrentIndex(1)
+        self.ribbon.set_current_index(1)
 
     def _toggle_theme(self):
         current = get_theme()
@@ -157,35 +165,20 @@ class MainWindow(QMainWindow):
 
     def _check_deps(self):
         lang = self._current_lang
-        # Try auto-detecting Tesseract first
         auto_path = find_tesseract()
         if auto_path:
-            tess_cmd = self.setup_tab.tesseract_cmd()
-            ok, info = check_tesseract(tess_cmd or auto_path)
+            ok, info = check_tesseract(auto_path)
             if ok:
-                if tess_cmd:
-                    self.status.showMessage(
-                        tr("status.tesseract_user", lang).format(info)
-                    )
-                else:
-                    self.status.showMessage(
-                        tr("status.tesseract_auto", lang).format(info, auto_path)
-                    )
+                self.status.showMessage(
+                    tr("status.tesseract_found", lang).format(info, auto_path)
+                )
                 return
-
-        # No Tesseract found at all — warn the user
-        tess_cmd = self.setup_tab.tesseract_cmd()
-        ok, info = check_tesseract(tess_cmd)
-        if ok:
-            self.status.showMessage(
-                tr("status.tesseract_ok", lang).format(info)
-            )
-        else:
-            QMessageBox.warning(
-                self,
-                tr("dialog.tesseract_missing", lang),
-                tr("dialog.tesseract_missing_msg", lang).format(info),
-            )
+        # No Tesseract found — warn the user
+        QMessageBox.warning(
+            self,
+            tr("dialog.tesseract_missing", lang),
+            tr("dialog.tesseract_missing_msg", lang),
+        )
 
     # ------------------------------------------------------------------ #
     #  Scanning
@@ -205,22 +198,28 @@ class MainWindow(QMainWindow):
         self.status.showMessage(msg)
 
     def _on_scan_finished(self, items: list[FileItem]):
-        self._items = items
-        self._scanner = None
-        self.setup_tab.unlock_scan()
+        try:
+            self._items = items
+            self._scanner = None
+            self.setup_tab.unlock_scan()
 
-        mode_str = self.setup_tab.drawing_mode_str()
-        mode_map = {"full": DrawingMode.FULL, "right_side": DrawingMode.RIGHT_SIDE,
-                    "skip": DrawingMode.SKIP}
-        default_mode = mode_map[mode_str]
+            mode_str = self.setup_tab.drawing_mode_str()
+            mode_map = {"full": DrawingMode.FULL, "right_side": DrawingMode.RIGHT_SIDE,
+                        "skip": DrawingMode.SKIP}
+            default_mode = mode_map[mode_str]
 
-        self.progress_tab.set_summary(items, default_mode)
-        self.progress_tab.set_output_dir(self.setup_tab.output_dir())
-        self.ribbon.set_current_index(1)   # switch to conversion tab
-        self.stack.setCurrentIndex(1)
-        self.status.showMessage(
-            tr("status.scan_done", self._current_lang).format(len(items))
-        )
+            self.progress_tab.set_summary(items, default_mode)
+            self.progress_tab.set_output_dir(self.setup_tab.output_dir())
+            self.ribbon.set_current_index(1)   # switch to conversion tab
+            self.stack.setCurrentIndex(1)
+            self.status.showMessage(
+                tr("status.scan_done", self._current_lang).format(len(items))
+            )
+        except Exception as e:
+            import traceback
+            tb = traceback.format_exc()
+            QMessageBox.critical(self, "Scan Error", f"{e}\n\n{tb}")
+            raise
 
     def _on_scan_cancelled(self):
         self._scanner = None

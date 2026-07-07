@@ -41,3 +41,4 @@ class FileItem:
     size_bytes: int = 0
     error: str = ""
     converted: bool = False
+    supported: bool = True   # False for unrecognized file extensions

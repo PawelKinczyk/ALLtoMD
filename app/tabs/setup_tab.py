@@ -6,12 +6,13 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox,
     QLabel, QLineEdit, QPushButton, QFileDialog,
     QComboBox, QCheckBox, QFormLayout, QScrollArea,
-    QTableWidget, QTableWidgetItem, QHeaderView,
+    QSpinBox, QTableWidget, QTableWidgetItem, QHeaderView,
     QSizePolicy, QMessageBox,
 )
 from PyQt6.QtCore import pyqtSignal, QSettings, Qt
 
 from app.utils.crypto import encrypt_api_key, decrypt_api_key
+from app.utils.i18n import tr, get_language
 from PyQt6.QtGui import QDragEnterEvent, QDropEvent
 
 
@@ -41,6 +42,17 @@ class DropLineEdit(QLineEdit):
                 self.folder_dropped.emit(parent)
 
 
+# Mapping: combo index → preset key (language-independent)
+_AI_PRESET_KEYS = ["custom", "openai", "ollama", "lmstudio"]
+
+AI_PRESETS = {
+    "openai":   {"endpoint": "https://api.openai.com/v1", "model": "gpt-4o"},
+    "ollama":   {"endpoint": "http://localhost:11434/v1", "model": "llama3"},
+    "lmstudio": {"endpoint": "http://localhost:1234/v1", "model": "local-model"},
+    "custom":   {"endpoint": "", "model": ""},
+}
+
+
 class SetupTab(QWidget):
     scan_requested = pyqtSignal(Path)
     cancel_scan_requested = pyqtSignal()
@@ -49,6 +61,7 @@ class SetupTab(QWidget):
     def __init__(self):
         super().__init__()
         self._settings = QSettings("AllTOMd", "AllTOMd")
+        self._lang = get_language()
         self._build_ui()
         self._load_settings()
 
@@ -57,6 +70,7 @@ class SetupTab(QWidget):
     # ------------------------------------------------------------------ #
 
     def _build_ui(self):
+        L = self._lang
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(0, 0, 0, 0)
 
@@ -69,94 +83,97 @@ class SetupTab(QWidget):
         layout.setSpacing(12)
 
         # --- Source folder ---
-        src_group = QGroupBox("Folder źródłowy")
-        src_layout = QHBoxLayout(src_group)
+        self.src_group = QGroupBox(tr("setup.source_folder", L))
+        src_layout = QHBoxLayout(self.src_group)
         self.src_edit = DropLineEdit()
-        self.src_edit.setPlaceholderText("Wybierz folder z dokumentami...")
-        src_btn = QPushButton("Przeglądaj…")
-        src_btn.clicked.connect(self._browse_source)
+        self.src_edit.setPlaceholderText(tr("setup.src_placeholder", L))
+        self.src_btn = QPushButton(tr("setup.browse", L))
+        self.src_btn.clicked.connect(self._browse_source)
         src_layout.addWidget(self.src_edit)
-        src_layout.addWidget(src_btn)
-        layout.addWidget(src_group)
+        src_layout.addWidget(self.src_btn)
+        layout.addWidget(self.src_group)
 
         # --- Output folder ---
-        out_group = QGroupBox("Folder wyjściowy (Obsidian vault)")
-        out_layout = QHBoxLayout(out_group)
+        self.out_group = QGroupBox(tr("setup.output_folder", L))
+        out_layout = QHBoxLayout(self.out_group)
         self.out_edit = DropLineEdit()
-        self.out_edit.setPlaceholderText("Wybierz lub utwórz folder vault...")
-        out_btn = QPushButton("Przeglądaj…")
-        out_btn.clicked.connect(self._browse_output)
+        self.out_edit.setPlaceholderText(tr("setup.out_placeholder", L))
+        self.out_btn = QPushButton(tr("setup.browse", L))
+        self.out_btn.clicked.connect(self._browse_output)
         out_layout.addWidget(self.out_edit)
-        out_layout.addWidget(out_btn)
-        layout.addWidget(out_group)
+        out_layout.addWidget(self.out_btn)
+        layout.addWidget(self.out_group)
 
         # --- Template folder ---
-        tmpl_group = QGroupBox("Folder szablonów (opcjonalnie)")
-        tmpl_layout = QHBoxLayout(tmpl_group)
+        self.tmpl_group = QGroupBox(tr("setup.template_folder", L))
+        tmpl_layout = QHBoxLayout(self.tmpl_group)
         self.tmpl_edit = DropLineEdit()
-        self.tmpl_edit.setPlaceholderText(
-            "Zostaw puste, aby używać domyślnego formatowania"
-        )
-        tmpl_btn = QPushButton("Przeglądaj…")
-        tmpl_btn.clicked.connect(self._browse_templates)
+        self.tmpl_edit.setPlaceholderText(tr("setup.template_placeholder", L))
+        self.tmpl_btn = QPushButton(tr("setup.browse", L))
+        self.tmpl_btn.clicked.connect(self._browse_templates)
         tmpl_layout.addWidget(self.tmpl_edit)
-        tmpl_layout.addWidget(tmpl_btn)
-        layout.addWidget(tmpl_group)
+        tmpl_layout.addWidget(self.tmpl_btn)
+        layout.addWidget(self.tmpl_group)
 
         # --- Options ---
-        opt_group = QGroupBox("Opcje konwersji")
-        opt_form = QFormLayout(opt_group)
+        self.opt_group = QGroupBox(tr("setup.conversion_options", L))
+        opt_form = QFormLayout(self.opt_group)
 
         self.ocr_lang_combo = QComboBox()
         self.ocr_lang_combo.addItems(["pol+eng", "pol", "eng"])
-        opt_form.addRow("Język OCR:", self.ocr_lang_combo)
+        self.ocr_lang_label = QLabel(tr("setup.ocr_lang_label", L))
+        opt_form.addRow(self.ocr_lang_label, self.ocr_lang_combo)
 
-        self.copy_originals_cb = QCheckBox("Kopiuj oryginalne pliki do vault")
+        self.copy_originals_cb = QCheckBox(tr("setup.copy_originals", L))
         self.copy_originals_cb.setChecked(True)
         opt_form.addRow(self.copy_originals_cb)
 
         self.drawing_mode_combo = QComboBox()
         self.drawing_mode_combo.addItems([
-            "Cały dokument (full)",
-            "Tylko tabela rysunkowa – A4 prawy dolny róg (right_side)",
-            "Pomiń rysunki wielkoformatowe (skip)",
+            tr("setup.drawing_full", L),
+            tr("setup.drawing_right_side", L),
+            tr("setup.drawing_skip", L),
         ])
-        opt_form.addRow("Rysunki wielkoformatowe:", self.drawing_mode_combo)
+        self.drawing_mode_label = QLabel(tr("setup.drawing_mode_label", L))
+        opt_form.addRow(self.drawing_mode_label, self.drawing_mode_combo)
 
         self.update_mode_combo = QComboBox()
         self.update_mode_combo.addItems([
-            "Nadpisz wszystkie",
-            "Tylko zmienione (wg daty i hash)",
-            "Pomiń istniejące .md (aktualizacja)",
+            tr("setup.update_overwrite", L),
+            tr("setup.update_changed", L),
+            tr("setup.update_skip", L),
         ])
-        opt_form.addRow("Tryb aktualizacji:", self.update_mode_combo)
+        self.update_mode_label = QLabel(tr("setup.update_mode_label", L))
+        opt_form.addRow(self.update_mode_label, self.update_mode_combo)
 
-        self.moc_cb = QCheckBox("Generuj notatkę-indeks (MOC) po konwersji")
+        self.moc_cb = QCheckBox(tr("setup.generate_moc", L))
         self.moc_cb.setChecked(True)
         opt_form.addRow(self.moc_cb)
 
-        layout.addWidget(opt_group)
+        layout.addWidget(self.opt_group)
 
         # --- Tags & Metadata ---
-        tags_group = QGroupBox("Tagi i atrybuty")
-        tags_layout = QVBoxLayout(tags_group)
+        self.tags_group = QGroupBox(tr("setup.tags_attributes", L))
+        tags_layout = QVBoxLayout(self.tags_group)
 
         # Tags input
         tags_row = QHBoxLayout()
-        tags_row.addWidget(QLabel("Tagi (po przecinku):"))
+        self.tags_label = QLabel(tr("setup.tags_label", L))
+        tags_row.addWidget(self.tags_label)
         self.tags_edit = QLineEdit()
-        self.tags_edit.setPlaceholderText("np. faktura, 2024, ważne, projektX")
+        self.tags_edit.setPlaceholderText(tr("setup.tags_placeholder", L))
         tags_row.addWidget(self.tags_edit)
         tags_layout.addLayout(tags_row)
 
         # Custom attributes table
         attrs_header = QHBoxLayout()
-        attrs_header.addWidget(QLabel("Atrybuty niestandardowe:"))
+        self.custom_attrs_label = QLabel(tr("setup.custom_attrs_label", L))
+        attrs_header.addWidget(self.custom_attrs_label)
         attrs_header.addStretch()
-        self.add_attr_btn = QPushButton("+ Dodaj")
+        self.add_attr_btn = QPushButton(tr("setup.add_attr", L))
         self.add_attr_btn.setFixedWidth(80)
         self.add_attr_btn.clicked.connect(self._add_attr_row)
-        self.del_attr_btn = QPushButton("– Usuń")
+        self.del_attr_btn = QPushButton(tr("setup.del_attr", L))
         self.del_attr_btn.setFixedWidth(80)
         self.del_attr_btn.clicked.connect(self._del_attr_row)
         attrs_header.addWidget(self.add_attr_btn)
@@ -164,7 +181,9 @@ class SetupTab(QWidget):
         tags_layout.addLayout(attrs_header)
 
         self.attrs_table = QTableWidget(0, 2)
-        self.attrs_table.setHorizontalHeaderLabels(["Klucz", "Wartość"])
+        self.attrs_table.setHorizontalHeaderLabels([
+            tr("setup.attr_key", L), tr("setup.attr_value", L)
+        ])
         self.attrs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
         self.attrs_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.attrs_table.setColumnWidth(0, 160)
@@ -174,91 +193,81 @@ class SetupTab(QWidget):
 
         # Folder-based tags
         folder_tags_row = QHBoxLayout()
-        self.folder_tags_cb = QCheckBox("Dodaj tagi ze ścieżki folderów")
+        self.folder_tags_cb = QCheckBox(tr("setup.folder_tags", L))
         self.folder_tags_cb.setChecked(False)
         folder_tags_row.addWidget(self.folder_tags_cb)
-        folder_tags_row.addWidget(QLabel("Głębokość:"))
+        self.depth_label = QLabel(tr("setup.depth_label", L))
+        folder_tags_row.addWidget(self.depth_label)
         self.folder_tags_depth_spin = QSpinBox()
         self.folder_tags_depth_spin.setRange(1, 10)
         self.folder_tags_depth_spin.setValue(1)
         self.folder_tags_depth_spin.setToolTip(
-            "Ile poziomów folderów (od góry) użyć jako tagi.\n"
-            "Np. finanse/faktury/2024 → depth=2 → tagi: finanse, faktury"
+            tr("setup.folder_tags_depth_tooltip", L)
         )
         folder_tags_row.addWidget(self.folder_tags_depth_spin)
         folder_tags_row.addStretch()
         tags_layout.addLayout(folder_tags_row)
 
-        layout.addWidget(tags_group)
+        layout.addWidget(self.tags_group)
 
         # --- AI / LLM ---
-        ai_group = QGroupBox("AI / LLM (generowanie tagów i podsumowań)")
-        ai_form = QFormLayout(ai_group)
+        self.ai_group = QGroupBox(tr("setup.ai_llm", L))
+        ai_form = QFormLayout(self.ai_group)
 
         self.ai_preset_combo = QComboBox()
         self.ai_preset_combo.addItems([
-            "Własny…", "OpenAI", "Ollama (lokalny)", "LM Studio (lokalny)",
+            tr("setup.ai_preset_custom", L),
+            tr("setup.ai_preset_openai", L),
+            tr("setup.ai_preset_ollama", L),
+            tr("setup.ai_preset_lmstudio", L),
         ])
         self.ai_preset_combo.currentIndexChanged.connect(self._on_ai_preset_changed)
-        ai_form.addRow("Serwis AI:", self.ai_preset_combo)
+        self.ai_service_label = QLabel(tr("setup.ai_service_label", L))
+        ai_form.addRow(self.ai_service_label, self.ai_preset_combo)
 
         self.ai_endpoint_edit = QLineEdit()
         self.ai_endpoint_edit.setPlaceholderText("https://api.openai.com/v1")
-        ai_form.addRow("API endpoint:", self.ai_endpoint_edit)
+        self.ai_endpoint_label = QLabel(tr("setup.ai_endpoint_label", L))
+        ai_form.addRow(self.ai_endpoint_label, self.ai_endpoint_edit)
 
         self.ai_key_edit = QLineEdit()
         self.ai_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.ai_key_edit.setPlaceholderText("sk-... (dla Ollama/LM Studio zostaw puste)")
-        ai_form.addRow("API key:", self.ai_key_edit)
+        self.ai_key_edit.setPlaceholderText(tr("setup.ai_key_placeholder", L))
+        self.ai_key_label = QLabel(tr("setup.ai_key_label", L))
+        ai_form.addRow(self.ai_key_label, self.ai_key_edit)
 
         self.ai_model_edit = QLineEdit()
-        self.ai_model_edit.setPlaceholderText("gpt-4o / llama3 / mistral")
-        ai_form.addRow("Model:", self.ai_model_edit)
+        self.ai_model_edit.setPlaceholderText(tr("setup.ai_model_placeholder", L))
+        self.ai_model_label = QLabel(tr("setup.ai_model_label", L))
+        ai_form.addRow(self.ai_model_label, self.ai_model_edit)
 
         ai_checks = QHBoxLayout()
-        self.ai_tags_cb = QCheckBox("Auto-generuj tagi")
-        self.ai_summary_cb = QCheckBox("Generuj podsumowanie")
+        self.ai_tags_cb = QCheckBox(tr("setup.ai_auto_tags", L))
+        self.ai_summary_cb = QCheckBox(tr("setup.ai_auto_summary", L))
         ai_checks.addWidget(self.ai_tags_cb)
         ai_checks.addWidget(self.ai_summary_cb)
         ai_checks.addStretch()
         ai_form.addRow(ai_checks)
 
         # Max context length (characters) – important for local models
-        from PyQt6.QtWidgets import QSpinBox
         self.ai_max_chars_spin = QSpinBox()
         self.ai_max_chars_spin.setRange(1000, 1_000_000)
         self.ai_max_chars_spin.setSingleStep(1000)
         self.ai_max_chars_spin.setValue(32000)
-        self.ai_max_chars_spin.setToolTip(
-            "Maksymalna liczba znaków dokumentu wysyłana do modelu.\n"
-            "Dla modeli lokalnych (Ollama/LM Studio) ustaw mniejszą wartość\n"
-            "np. 8000 znaków ≈ 2000 tokenów."
-        )
-        ai_form.addRow("Max długość kontekstu (znaki):", self.ai_max_chars_spin)
+        self.ai_max_chars_spin.setToolTip(tr("setup.ai_max_chars_tooltip", L))
+        self.ai_max_chars_label = QLabel(tr("setup.ai_max_chars_label", L))
+        ai_form.addRow(self.ai_max_chars_label, self.ai_max_chars_spin)
 
-        layout.addWidget(ai_group)
-
-        # --- Tesseract path ---
-        tess_group = QGroupBox("Ścieżka do Tesseract OCR (opcjonalnie)")
-        tess_layout = QHBoxLayout(tess_group)
-        self.tess_edit = DropLineEdit()
-        self.tess_edit.setPlaceholderText(
-            "Zostaw puste jeśli tesseract.exe jest w PATH, np. C:\\Program Files\\Tesseract-OCR\\tesseract.exe"
-        )
-        tess_btn = QPushButton("Przeglądaj…")
-        tess_btn.clicked.connect(self._browse_tesseract)
-        tess_layout.addWidget(self.tess_edit)
-        tess_layout.addWidget(tess_btn)
-        layout.addWidget(tess_group)
+        layout.addWidget(self.ai_group)
 
         # --- Scan / Cancel buttons ---
         btn_row = QHBoxLayout()
-        self.scan_btn = QPushButton("Skanuj folder źródłowy")
+        self.scan_btn = QPushButton(tr("setup.scan", L))
         self.scan_btn.setMinimumHeight(40)
         self.scan_btn.clicked.connect(self._on_scan)
         btn_row.addWidget(self.scan_btn)
 
-        self.cancel_scan_btn = QPushButton("Anuluj skanowanie")
+        self.cancel_scan_btn = QPushButton(tr("setup.cancel_scan", L))
         self.cancel_scan_btn.setMinimumHeight(40)
         self.cancel_scan_btn.setEnabled(False)
         self.cancel_scan_btn.clicked.connect(self._on_cancel_scan)
@@ -268,32 +277,131 @@ class SetupTab(QWidget):
 
         # --- Settings export / import buttons ---
         cfg_row = QHBoxLayout()
-        self.export_cfg_btn = QPushButton("Zapisz konfigurację…")
+        self.export_cfg_btn = QPushButton(tr("setup.export_config", L))
         self.export_cfg_btn.clicked.connect(self._export_settings)
         cfg_row.addWidget(self.export_cfg_btn)
 
-        self.import_cfg_btn = QPushButton("Wczytaj konfigurację…")
+        self.import_cfg_btn = QPushButton(tr("setup.import_config", L))
         self.import_cfg_btn.clicked.connect(self._import_settings)
         cfg_row.addWidget(self.import_cfg_btn)
 
         layout.addLayout(cfg_row)
 
         # --- Watch mode ---
-        watch_group = QGroupBox("Watch mode (automatyczne wykrywanie)")
-        watch_layout = QVBoxLayout(watch_group)
+        self.watch_group = QGroupBox(tr("setup.watch_mode", L))
+        watch_layout = QVBoxLayout(self.watch_group)
 
-        self.watch_cb = QCheckBox("Monitoruj folder źródłowy (watch mode)")
+        self.watch_cb = QCheckBox(tr("setup.watch_enabled", L))
         self.watch_cb.toggled.connect(self._on_watch_toggled)
         watch_layout.addWidget(self.watch_cb)
 
-        self.auto_convert_cb = QCheckBox("Automatycznie konwertuj nowe pliki")
+        self.auto_convert_cb = QCheckBox(tr("setup.auto_convert", L))
         watch_layout.addWidget(self.auto_convert_cb)
 
-        layout.addWidget(watch_group)
+        layout.addWidget(self.watch_group)
         layout.addStretch()
 
         scroll.setWidget(inner)
         outer_layout.addWidget(scroll)
+
+    # ------------------------------------------------------------------ #
+    #  Retranslate
+    # ------------------------------------------------------------------ #
+
+    def retranslate(self, lang: str) -> None:
+        """Update all UI strings to the given language."""
+        self._lang = lang
+        L = lang
+
+        # Groups
+        self.src_group.setTitle(tr("setup.source_folder", L))
+        self.out_group.setTitle(tr("setup.output_folder", L))
+        self.tmpl_group.setTitle(tr("setup.template_folder", L))
+        self.opt_group.setTitle(tr("setup.conversion_options", L))
+        self.tags_group.setTitle(tr("setup.tags_attributes", L))
+        self.ai_group.setTitle(tr("setup.ai_llm", L))
+        self.watch_group.setTitle(tr("setup.watch_mode", L))
+
+        # Placeholders
+        self.src_edit.setPlaceholderText(tr("setup.src_placeholder", L))
+        self.out_edit.setPlaceholderText(tr("setup.out_placeholder", L))
+        self.tmpl_edit.setPlaceholderText(tr("setup.template_placeholder", L))
+        self.tags_edit.setPlaceholderText(tr("setup.tags_placeholder", L))
+        self.ai_key_edit.setPlaceholderText(tr("setup.ai_key_placeholder", L))
+        self.ai_model_edit.setPlaceholderText(tr("setup.ai_model_placeholder", L))
+
+        # Buttons
+        self.src_btn.setText(tr("setup.browse", L))
+        self.out_btn.setText(tr("setup.browse", L))
+        self.tmpl_btn.setText(tr("setup.browse", L))
+        self.scan_btn.setText(tr("setup.scan", L))
+        self.cancel_scan_btn.setText(tr("setup.cancel_scan", L))
+        self.export_cfg_btn.setText(tr("setup.export_config", L))
+        self.import_cfg_btn.setText(tr("setup.import_config", L))
+        self.add_attr_btn.setText(tr("setup.add_attr", L))
+        self.del_attr_btn.setText(tr("setup.del_attr", L))
+
+        # Labels
+        self.ocr_lang_label.setText(tr("setup.ocr_lang_label", L))
+        self.drawing_mode_label.setText(tr("setup.drawing_mode_label", L))
+        self.update_mode_label.setText(tr("setup.update_mode_label", L))
+        self.tags_label.setText(tr("setup.tags_label", L))
+        self.custom_attrs_label.setText(tr("setup.custom_attrs_label", L))
+        self.depth_label.setText(tr("setup.depth_label", L))
+        self.ai_service_label.setText(tr("setup.ai_service_label", L))
+        self.ai_endpoint_label.setText(tr("setup.ai_endpoint_label", L))
+        self.ai_key_label.setText(tr("setup.ai_key_label", L))
+        self.ai_model_label.setText(tr("setup.ai_model_label", L))
+        self.ai_max_chars_label.setText(tr("setup.ai_max_chars_label", L))
+
+        # Checkboxes
+        self.copy_originals_cb.setText(tr("setup.copy_originals", L))
+        self.moc_cb.setText(tr("setup.generate_moc", L))
+        self.folder_tags_cb.setText(tr("setup.folder_tags", L))
+        self.ai_tags_cb.setText(tr("setup.ai_auto_tags", L))
+        self.ai_summary_cb.setText(tr("setup.ai_auto_summary", L))
+        self.watch_cb.setText(tr("setup.watch_enabled", L))
+        self.auto_convert_cb.setText(tr("setup.auto_convert", L))
+
+        # Table headers
+        self.attrs_table.setHorizontalHeaderLabels([
+            tr("setup.attr_key", L), tr("setup.attr_value", L)
+        ])
+
+        # ComboBox items (preserve current index)
+        drawing_idx = self.drawing_mode_combo.currentIndex()
+        self.drawing_mode_combo.clear()
+        self.drawing_mode_combo.addItems([
+            tr("setup.drawing_full", L),
+            tr("setup.drawing_right_side", L),
+            tr("setup.drawing_skip", L),
+        ])
+        self.drawing_mode_combo.setCurrentIndex(drawing_idx)
+
+        update_idx = self.update_mode_combo.currentIndex()
+        self.update_mode_combo.clear()
+        self.update_mode_combo.addItems([
+            tr("setup.update_overwrite", L),
+            tr("setup.update_changed", L),
+            tr("setup.update_skip", L),
+        ])
+        self.update_mode_combo.setCurrentIndex(update_idx)
+
+        ai_preset_idx = self.ai_preset_combo.currentIndex()
+        self.ai_preset_combo.currentIndexChanged.disconnect(self._on_ai_preset_changed)
+        self.ai_preset_combo.clear()
+        self.ai_preset_combo.addItems([
+            tr("setup.ai_preset_custom", L),
+            tr("setup.ai_preset_openai", L),
+            tr("setup.ai_preset_ollama", L),
+            tr("setup.ai_preset_lmstudio", L),
+        ])
+        self.ai_preset_combo.setCurrentIndex(ai_preset_idx)
+        self.ai_preset_combo.currentIndexChanged.connect(self._on_ai_preset_changed)
+
+        # Tooltips
+        self.folder_tags_depth_spin.setToolTip(tr("setup.folder_tags_depth_tooltip", L))
+        self.ai_max_chars_spin.setToolTip(tr("setup.ai_max_chars_tooltip", L))
 
     # ------------------------------------------------------------------ #
     #  Custom attributes table slots
@@ -316,20 +424,13 @@ class SetupTab(QWidget):
     #  AI presets
     # ------------------------------------------------------------------ #
 
-    AI_PRESETS = {
-        "OpenAI":               {"endpoint": "https://api.openai.com/v1", "model": "gpt-4o"},
-        "Ollama (lokalny)":     {"endpoint": "http://localhost:11434/v1", "model": "llama3"},
-        "LM Studio (lokalny)":  {"endpoint": "http://localhost:1234/v1", "model": "local-model"},
-        "Własny…":              {"endpoint": "", "model": ""},
-    }
-
     def _on_ai_preset_changed(self, idx: int):
-        preset_name = self.ai_preset_combo.currentText()
-        preset = self.AI_PRESETS.get(preset_name, {})
-        if preset:
+        if 0 <= idx < len(_AI_PRESET_KEYS):
+            preset_key = _AI_PRESET_KEYS[idx]
+            preset = AI_PRESETS.get(preset_key, {})
             self.ai_endpoint_edit.setText(preset.get("endpoint", ""))
             self.ai_model_edit.setText(preset.get("model", ""))
-        is_custom = (preset_name == "Własny…")
+        is_custom = (idx == 0)  # "custom" is always index 0
         self.ai_endpoint_edit.setEnabled(is_custom)
         self.ai_model_edit.setEnabled(is_custom)
 
@@ -341,7 +442,6 @@ class SetupTab(QWidget):
         s = self._settings
         self.src_edit.setText(s.value("source_dir", ""))
         self.out_edit.setText(s.value("output_dir", ""))
-        self.tess_edit.setText(s.value("tesseract_cmd", ""))
         self.tmpl_edit.setText(s.value("template_dir", ""))
 
         ocr_idx = self.ocr_lang_combo.findText(s.value("ocr_lang", "pol+eng"))
@@ -373,11 +473,10 @@ class SetupTab(QWidget):
         self.folder_tags_cb.setChecked(s.value("folder_tags_enabled", "false") == "true")
         self.folder_tags_depth_spin.setValue(int(s.value("folder_tags_depth", "1")))
 
-        # AI settings
-        ai_preset = s.value("ai_preset", "Własny…")
-        idx = self.ai_preset_combo.findText(ai_preset)
-        if idx >= 0:
-            self.ai_preset_combo.setCurrentIndex(idx)
+        # AI settings – use index-based persistence
+        ai_preset_idx = int(s.value("ai_preset_index", "0"))
+        if 0 <= ai_preset_idx < self.ai_preset_combo.count():
+            self.ai_preset_combo.setCurrentIndex(ai_preset_idx)
         self.ai_endpoint_edit.setText(s.value("ai_endpoint", ""))
         self.ai_key_edit.setText(decrypt_api_key(s.value("ai_key", "")))
         self.ai_model_edit.setText(s.value("ai_model", ""))
@@ -393,7 +492,6 @@ class SetupTab(QWidget):
         s = self._settings
         s.setValue("source_dir", self.src_edit.text().strip())
         s.setValue("output_dir", self.out_edit.text().strip())
-        s.setValue("tesseract_cmd", self.tess_edit.text().strip())
         s.setValue("template_dir", self.tmpl_edit.text().strip())
         s.setValue("ocr_lang", self.ocr_lang_combo.currentText())
         s.setValue("copy_originals", "true" if self.copy_originals_cb.isChecked() else "false")
@@ -420,8 +518,8 @@ class SetupTab(QWidget):
         s.setValue("folder_tags_enabled", "true" if self.folder_tags_cb.isChecked() else "false")
         s.setValue("folder_tags_depth", str(self.folder_tags_depth_spin.value()))
 
-        # AI settings
-        s.setValue("ai_preset", self.ai_preset_combo.currentText())
+        # AI settings – use index-based persistence
+        s.setValue("ai_preset_index", str(self.ai_preset_combo.currentIndex()))
         s.setValue("ai_endpoint", self.ai_endpoint_edit.text().strip())
         s.setValue("ai_key", encrypt_api_key(self.ai_key_edit.text().strip()))
         s.setValue("ai_model", self.ai_model_edit.text().strip())
@@ -438,24 +536,20 @@ class SetupTab(QWidget):
     # ------------------------------------------------------------------ #
 
     def _browse_source(self):
-        d = QFileDialog.getExistingDirectory(self, "Wybierz folder źródłowy")
+        title = tr("setup.dialog_source", self._lang)
+        d = QFileDialog.getExistingDirectory(self, title)
         if d:
             self.src_edit.setText(d)
 
     def _browse_output(self):
-        d = QFileDialog.getExistingDirectory(self, "Wybierz folder vault")
+        title = tr("setup.dialog_output", self._lang)
+        d = QFileDialog.getExistingDirectory(self, title)
         if d:
             self.out_edit.setText(d)
 
-    def _browse_tesseract(self):
-        f, _ = QFileDialog.getOpenFileName(
-            self, "Wskaż tesseract.exe", "", "Executable (*.exe)"
-        )
-        if f:
-            self.tess_edit.setText(f)
-
     def _browse_templates(self):
-        d = QFileDialog.getExistingDirectory(self, "Wybierz folder z szablonami")
+        title = tr("setup.dialog_templates", self._lang)
+        d = QFileDialog.getExistingDirectory(self, title)
         if d:
             self.tmpl_edit.setText(d)
 
@@ -494,11 +588,11 @@ class SetupTab(QWidget):
     # ------------------------------------------------------------------ #
 
     _KNOWN_SETTINGS_KEYS = frozenset({
-        "source_dir", "output_dir", "tesseract_cmd", "template_dir",
+        "source_dir", "output_dir", "template_dir",
         "ocr_lang", "copy_originals", "drawing_mode", "update_mode",
         "generate_moc", "tags", "custom_attrs_count",
         "folder_tags_enabled", "folder_tags_depth",
-        "ai_preset", "ai_endpoint", "ai_key", "ai_model",
+        "ai_preset_index", "ai_endpoint", "ai_key", "ai_model",
         "ai_tags", "ai_summary", "ai_max_chars",
         "watch_enabled", "auto_convert_watch",
     })
@@ -520,8 +614,9 @@ class SetupTab(QWidget):
             data[key] = self._settings.value(key, "")
         data = dict(sorted(data.items()))
 
+        L = self._lang
         file_path, _ = QFileDialog.getSaveFileName(
-            self, "Zapisz konfigurację", "", "JSON (*.json)"
+            self, tr("setup.dialog_save_config", L), "", "JSON (*.json)"
         )
         if not file_path:
             return
@@ -530,14 +625,15 @@ class SetupTab(QWidget):
                 json.dump(data, f, ensure_ascii=False, indent=2)
         except OSError as e:
             QMessageBox.warning(
-                self, "Błąd zapisu",
-                f"Nie udało się zapisać pliku:\n{e}"
+                self, tr("setup.error_save", L),
+                tr("setup.error_save_msg", L).format(e),
             )
 
     def _import_settings(self):
         """Load settings from a JSON file into QSettings and refresh the UI."""
+        L = self._lang
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "Wczytaj konfigurację", "", "JSON (*.json)"
+            self, tr("setup.dialog_load_config", L), "", "JSON (*.json)"
         )
         if not file_path:
             return
@@ -547,29 +643,27 @@ class SetupTab(QWidget):
                 data = json.load(f)
         except (OSError, json.JSONDecodeError) as e:
             QMessageBox.warning(
-                self, "Błąd odczytu",
-                f"Nie udało się wczytać pliku:\n{e}"
+                self, tr("setup.error_load", L),
+                tr("setup.error_load_msg", L).format(e),
             )
             return
 
         if not isinstance(data, dict):
             QMessageBox.warning(
-                self, "Nieprawidłowy format",
-                "Plik JSON musi zawierać obiekt (słownik) na najwyższym poziomie."
+                self, tr("setup.invalid_format", L),
+                tr("setup.invalid_format_msg", L),
             )
             return
 
         # Validate keys – warn about unknowns but let the user decide
         unknown = [k for k in data if not self._is_known_setting_key(k)]
         if unknown:
-            msg = (
-                "Plik zawiera nieznane klucze konfiguracji:\n\n"
-                f"{', '.join(unknown[:15])}"
-                f"{'…' if len(unknown) > 15 else ''}\n\n"
-                "Czy mimo to zaimportować?"
+            extra = "…" if len(unknown) > 15 else ""
+            msg = tr("setup.unknown_keys_msg", L).format(
+                ", ".join(unknown[:15]), extra
             )
             reply = QMessageBox.question(
-                self, "Nieznane klucze", msg,
+                self, tr("setup.unknown_keys", L), msg,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             )
             if reply != QMessageBox.StandardButton.Yes:
@@ -577,9 +671,8 @@ class SetupTab(QWidget):
 
         # Confirm
         reply = QMessageBox.question(
-            self, "Import konfiguracji",
-            "Czy na pewno zaimportować konfigurację?\n"
-            "Bieżące ustawienia zostaną nadpisane.",
+            self, tr("setup.import_config_title", L),
+            tr("setup.import_config_confirm", L),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply != QMessageBox.StandardButton.Yes:
@@ -626,8 +719,8 @@ class SetupTab(QWidget):
         return self.moc_cb.isChecked()
 
     def tesseract_cmd(self) -> str | None:
-        t = self.tess_edit.text().strip()
-        return t if t else None
+        """Return explicit Tesseract path — always None since the EXE bundles Tesseract."""
+        return None
 
     def template_dir(self) -> Path | None:
         t = self.tmpl_edit.text().strip()

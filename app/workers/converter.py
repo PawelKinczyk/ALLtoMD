@@ -103,6 +103,9 @@ class ConverterThread(QThread):
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             futures = {}
             for item in self.items:
+                if not item.supported:
+                    self.log.emit(f"POMINIĘTO {item.source_path.name}: nieobsługiwany format", "warn")
+                    continue
                 future = executor.submit(self._convert_item, item, converter_kwargs)
                 futures[future] = item
 

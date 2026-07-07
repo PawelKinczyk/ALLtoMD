@@ -21,6 +21,7 @@ hiddenimports = [
     'pptx',
     'email',
     'email.mime',
+    'app.utils.i18n',
     # Optional – won't fail if missing:
     # 'extract_msg',  # may not be installed
 ]

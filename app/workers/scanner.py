@@ -117,7 +117,8 @@ def classify_file(f: Path) -> FileItem | None:
         )
 
     else:
-        return FileItem(source_path=f, file_type=FileType.OTHER, size_bytes=size)
+        return FileItem(source_path=f, file_type=FileType.OTHER,
+                       size_bytes=size, supported=False)
 
 
 class ScannerThread(QThread):

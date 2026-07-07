@@ -7,7 +7,7 @@ Theme preference is persisted in QSettings.
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import QSettings
 
-# ── Palette ────────────────────────────────────────────────────────────
+# -- Palette ------------------------------------------------------------
 # Dark theme
 DARK_BG = "#1e1e1e"
 DARK_BG_DEEP = "#161616"
@@ -21,6 +21,10 @@ DARK_ERROR = "#ff4444"
 DARK_WARN = "#ffaa00"
 DARK_OK = "#00cc44"
 DARK_SELECTION = "#3a3a3a"
+DARK_RIBBON_BG = "#141414"
+DARK_RIBBON_HOVER = "#2a2a2a"
+DARK_RIBBON_ICON = "#777777"
+DARK_RIBBON_ACTION_ICON = "#888888"
 
 # Light theme
 LIGHT_BG = "#ffffff"
@@ -35,14 +39,56 @@ LIGHT_ERROR = "#d32f2f"
 LIGHT_WARN = "#e67e00"
 LIGHT_OK = "#2e7d32"
 LIGHT_SELECTION = "#e8e0ff"
+LIGHT_RIBBON_BG = "#f0f0f0"
+LIGHT_RIBBON_HOVER = "#e0e0e0"
+LIGHT_RIBBON_ICON = "#888888"
+LIGHT_RIBBON_ACTION_ICON = "#777777"
 
 RADIUS = "6px"
 RADIUS_SM = "4px"
 
-# ── QSS templates ──────────────────────────────────────────────────────
+# -- QSS templates ------------------------------------------------------
 
 _OBSIDIAN_DARK_QSS = f"""
-/* === AllTOMd – Obsidian Dark Theme === */
+/* === AllTOMd - Obsidian Dark Theme === */
+
+/* -- Ribbon Bar -- */
+QWidget#ribbonBar {{
+    background-color: {DARK_RIBBON_BG};
+    border-right: 1px solid {DARK_BORDER};
+}}
+#ribbonButton {{
+    background: transparent;
+    border: none;
+    border-radius: {RADIUS};
+    color: {DARK_RIBBON_ICON};
+    font-size: 18px;
+    font-weight: bold;
+}}
+#ribbonButton:hover {{
+    background-color: {DARK_RIBBON_HOVER};
+    color: {DARK_ACCENT};
+}}
+#ribbonButton:checked {{
+    background-color: {DARK_ACCENT};
+    color: white;
+}}
+#ribbonActionButton {{
+    background: transparent;
+    border: none;
+    border-radius: {RADIUS};
+    color: {DARK_RIBBON_ACTION_ICON};
+    font-size: 13px;
+    font-weight: bold;
+}}
+#ribbonActionButton:hover {{
+    background-color: {DARK_RIBBON_HOVER};
+    color: {DARK_ACCENT};
+}}
+#ribbonActionButton:hover {{
+    background-color: {DARK_RIBBON_HOVER};
+    color: {DARK_ACCENT};
+}}
 
 QMainWindow {{
     background-color: {DARK_BG};
@@ -53,13 +99,13 @@ QWidget {{
     font-size: 13px;
 }}
 
-/* ── ScrollArea ── */
+/* -- ScrollArea -- */
 QScrollArea {{
     border: none;
     background: transparent;
 }}
 
-/* ── GroupBox ── */
+/* -- GroupBox -- */
 QGroupBox {{
     background-color: {DARK_BG_WIDGET};
     border: 1px solid {DARK_BORDER};
@@ -75,7 +121,7 @@ QGroupBox::title {{
     color: {DARK_ACCENT};
 }}
 
-/* ── Buttons ── */
+/* -- Buttons -- */
 QPushButton {{
     background-color: {DARK_BG_WIDGET};
     border: 1px solid {DARK_BORDER};
@@ -101,7 +147,7 @@ QPushButton:checked {{
     color: #ffffff;
 }}
 
-/* ── LineEdit ── */
+/* -- LineEdit -- */
 QLineEdit {{
     background-color: {DARK_BG_DEEP};
     border: 1px solid {DARK_BORDER};
@@ -114,7 +160,7 @@ QLineEdit:focus {{
     border-color: {DARK_ACCENT};
 }}
 
-/* ── ComboBox ── */
+/* -- ComboBox -- */
 QComboBox {{
     background-color: {DARK_BG_DEEP};
     border: 1px solid {DARK_BORDER};
@@ -135,7 +181,7 @@ QComboBox QAbstractItemView {{
     color: {DARK_TEXT};
 }}
 
-/* ── CheckBox ── */
+/* -- CheckBox -- */
 QCheckBox {{
     spacing: 8px;
     color: {DARK_TEXT};
@@ -152,29 +198,55 @@ QCheckBox::indicator:checked {{
     border-color: {DARK_ACCENT};
 }}
 
-/* ── TableWidget ── */
+/* -- TableWidget -- */
 QTableWidget, QTreeWidget {{
     background-color: {DARK_BG_DEEP};
-    alternate-background-color: {DARK_BG_WIDGET};
+    alternate-background-color: #1c1c1c;
     border: 1px solid {DARK_BORDER};
     border-radius: {RADIUS_SM};
-    gridline-color: {DARK_BORDER};
+    gridline-color: transparent;
     selection-background-color: {DARK_SELECTION};
     outline: none;
 }}
 QTableWidget::item, QTreeWidget::item {{
-    padding: 4px 6px;
+    padding: 5px 6px;
+    border: none;
+}}
+QTreeWidget::item:hover {{
+    background-color: #2a2a2a;
+}}
+QTreeWidget::indicator {{
+    width: 18px;
+    height: 18px;
+    border: 2px solid {DARK_ACCENT};
+    border-radius: 3px;
+    background-color: transparent;
+}}
+QTreeWidget::indicator:checked {{
+    background-color: {DARK_ACCENT};
+    border-color: {DARK_ACCENT_HOVER};
+}}
+QTreeWidget::indicator:unchecked {{
+    background-color: transparent;
+}}
+QTreeWidget::indicator:hover {{
+    border-color: {DARK_ACCENT_HOVER};
+}}
+QTreeWidget::item:selected {{
+    background-color: {DARK_SELECTION};
+    color: {DARK_TEXT};
 }}
 QHeaderView::section {{
-    background-color: {DARK_BG_WIDGET};
+    background-color: #1c1c1c;
     border: none;
     border-bottom: 2px solid {DARK_BORDER};
     padding: 6px 8px;
     font-weight: bold;
     color: {DARK_TEXT_SECONDARY};
+    font-size: 12px;
 }}
 
-/* ── ProgressBar ── */
+/* -- ProgressBar -- */
 QProgressBar {{
     background-color: {DARK_BG_DEEP};
     border: 1px solid {DARK_BORDER};
@@ -188,7 +260,7 @@ QProgressBar::chunk {{
     border-radius: {RADIUS_SM};
 }}
 
-/* ── TextEdit (log, preview) ── */
+/* -- TextEdit (log, preview) -- */
 QTextEdit {{
     background-color: {DARK_BG_DEEP};
     border: 1px solid {DARK_BORDER};
@@ -200,7 +272,7 @@ QTextEdit {{
     selection-background-color: {DARK_ACCENT};
 }}
 
-/* ── StatusBar ── */
+/* -- StatusBar -- */
 QStatusBar {{
     background-color: {DARK_BG_DEEP};
     border-top: 1px solid {DARK_BORDER};
@@ -208,7 +280,7 @@ QStatusBar {{
     padding: 2px 8px;
 }}
 
-/* ── TabWidget (fallback, when ribbon is not used) ── */
+/* -- TabWidget (fallback, when ribbon is not used) -- */
 QTabWidget::pane {{
     border: 1px solid {DARK_BORDER};
     background: {DARK_BG};
@@ -230,7 +302,7 @@ QTabBar::tab:hover:!selected {{
     background: {DARK_SELECTION};
 }}
 
-/* ── ScrollBar ── */
+/* -- ScrollBar -- */
 QScrollBar:vertical {{
     background: {DARK_BG_DEEP};
     width: 10px;
@@ -264,7 +336,7 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
     width: 0;
 }}
 
-/* ── ToolTip ── */
+/* -- ToolTip -- */
 QToolTip {{
     background-color: {DARK_BG_WIDGET};
     border: 1px solid {DARK_BORDER};
@@ -273,14 +345,14 @@ QToolTip {{
     color: {DARK_TEXT};
 }}
 
-/* ── Splitter ── */
+/* -- Splitter -- */
 QSplitter::handle {{
     background-color: {DARK_BORDER};
 }}
 QSplitter::handle:horizontal {{ width: 1px; }}
 QSplitter::handle:vertical {{ height: 1px; }}
 
-/* ── Menu ── */
+/* -- Menu -- */
 QMenu {{
     background-color: {DARK_BG_WIDGET};
     border: 1px solid {DARK_BORDER};
@@ -297,7 +369,45 @@ QMenu::item:selected {{
 """
 
 _OBSIDIAN_LIGHT_QSS = f"""
-/* === AllTOMd – Obsidian Light Theme === */
+/* === AllTOMd - Obsidian Light Theme === */
+
+/* -- Ribbon Bar -- */
+QWidget#ribbonBar {{
+    background-color: {LIGHT_RIBBON_BG};
+    border-right: 1px solid {LIGHT_BORDER};
+}}
+#ribbonButton {{
+    background: transparent;
+    border: none;
+    border-radius: {RADIUS};
+    color: {LIGHT_RIBBON_ICON};
+    font-size: 18px;
+    font-weight: bold;
+}}
+#ribbonButton:hover {{
+    background-color: {LIGHT_RIBBON_HOVER};
+    color: {LIGHT_ACCENT};
+}}
+#ribbonButton:checked {{
+    background-color: {LIGHT_ACCENT};
+    color: white;
+}}
+#ribbonActionButton {{
+    background: transparent;
+    border: none;
+    border-radius: {RADIUS};
+    color: {LIGHT_RIBBON_ACTION_ICON};
+    font-size: 13px;
+    font-weight: bold;
+}}
+#ribbonActionButton:hover {{
+    background-color: {LIGHT_RIBBON_HOVER};
+    color: {LIGHT_ACCENT};
+}}
+#ribbonActionButton:hover {{
+    background-color: {LIGHT_RIBBON_HOVER};
+    color: {LIGHT_ACCENT};
+}}
 
 QMainWindow {{
     background-color: {LIGHT_BG};
@@ -391,21 +501,41 @@ QCheckBox::indicator:checked {{
 
 QTableWidget, QTreeWidget {{
     background-color: {LIGHT_BG};
-    alternate-background-color: {LIGHT_BG_DEEP};
+    alternate-background-color: #f0f0f0;
     border: 1px solid {LIGHT_BORDER};
     border-radius: {RADIUS_SM};
-    gridline-color: {LIGHT_BORDER};
+    gridline-color: transparent;
     selection-background-color: {LIGHT_SELECTION};
     outline: none;
 }}
-QTableWidget::item, QTreeWidget::item {{ padding: 4px 6px; }}
+QTableWidget::item, QTreeWidget::item {{ padding: 5px 6px; border: none; }}
+QTreeWidget::item:hover {{ background-color: #e8e8e8; }}
+QTreeWidget::indicator {{
+    width: 18px;
+    height: 18px;
+    border: 2px solid {LIGHT_ACCENT};
+    border-radius: 3px;
+    background-color: transparent;
+}}
+QTreeWidget::indicator:checked {{
+    background-color: {LIGHT_ACCENT};
+    border-color: {LIGHT_ACCENT_HOVER};
+}}
+QTreeWidget::indicator:unchecked {{
+    background-color: transparent;
+}}
+QTreeWidget::indicator:hover {{
+    border-color: {LIGHT_ACCENT_HOVER};
+}}
+QTreeWidget::item:selected {{ background-color: {LIGHT_SELECTION}; color: {LIGHT_TEXT}; }}
 QHeaderView::section {{
-    background-color: {LIGHT_BG_DEEP};
+    background-color: #f0f0f0;
     border: none;
     border-bottom: 2px solid {LIGHT_BORDER};
     padding: 6px 8px;
     font-weight: bold;
     color: {LIGHT_TEXT_SECONDARY};
+    font-size: 12px;
 }}
 
 QProgressBar {{
