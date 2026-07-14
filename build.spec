@@ -22,6 +22,8 @@ hiddenimports = [
     'email',
     'email.mime',
     'app.utils.i18n',
+    'app.utils.archive_utils',
+    'PyQt6.QtSvg',
     # Optional – won't fail if missing:
     # 'extract_msg',  # may not be installed
 ]
@@ -45,12 +47,19 @@ if tesseract_dir.is_dir():
     if tesseract_exe.exists():
         binaries.append((str(tesseract_exe), 'tesseract'))
 
-# ---- datas (tessdata) --------------------------------------------------
+# ---- datas (tessdata + resources) --------------------------------------
 datas = []
+
+# SVG icons for the ribbon bar
+icons_dir = Path('resources/icons')
+if icons_dir.is_dir():
+    for f in icons_dir.glob('*.svg'):
+        datas.append((str(f), 'resources/icons'))
+
 tessdata_dir = tesseract_dir / 'tessdata'
 if tessdata_dir.is_dir():
     for f in tessdata_dir.glob('*'):
-        datas.append((str(f), 'tessdata'))
+        datas.append((str(f), 'tesseract/tessdata'))
 
 a = Analysis(
     ['main.py'],

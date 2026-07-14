@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import datetime, timezone
 
 
 def generate_markdown(
@@ -18,8 +18,9 @@ def generate_markdown(
     summary: str = "",
     source_mtime: str = "",
     source_hash: str = "",
+    source_size: int = 0,
 ) -> str:
-    today = date.today().isoformat()
+    today = datetime.now(timezone.utc).date().isoformat()
     ocr_flag = "true" if ocr_used else "false"
     lf_flag = "true" if large_format else "false"
 
@@ -39,6 +40,8 @@ def generate_markdown(
         fm_lines.append(f'source_mtime: "{_escape(source_mtime)}"')
     if source_hash:
         fm_lines.append(f'source_hash: "{_escape(source_hash)}"')
+    if source_size:
+        fm_lines.append(f"source_size: {source_size}")
 
     # Tags – Obsidian uses underscores for multi-word tags
     if tags:
@@ -58,7 +61,11 @@ def generate_markdown(
             fm_lines.append(f'  {key}: "{_escape(value)}"')
 
     if summary:
-        fm_lines.append(f'summary: "{_escape(summary)}"')
+        # Use YAML block scalar so multi-line markdown (headings, newlines,
+        # colons) doesn't break frontmatter parsing in Obsidian.
+        indented = "\n".join("  " + line for line in summary.splitlines())
+        fm_lines.append("summary: |-")
+        fm_lines.append(indented)
 
     fm_lines.append("---")
     frontmatter = "\n".join(fm_lines)
@@ -95,6 +102,7 @@ def generate_markdown(
 
 
 def _escape(s: str) -> str:
+    s = s.replace('\\', '\\\\')
     return s.replace('"', '\\"')
 
 
