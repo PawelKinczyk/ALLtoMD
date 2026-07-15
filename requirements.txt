@@ -1,14 +1,5 @@
+# AllTOMd — pełne zależności (core + GUI + build)
+-r requirements-core.txt
 PyQt6>=6.6.0
-PyMuPDF>=1.23.0
-pytesseract>=0.3.10
-Pillow>=10.0.0
-python-docx>=1.1.0
-python-pptx>=0.6.21
-openpyxl>=3.1.0
-PyInstaller>=6.0.0
-markdownify>=0.13.0
-striprtf>=0.0.1
-ebooklib>=0.18
-pillow-heif>=0.15.0
-extract-msg>=0.50.0
 watchdog>=4.0.0
+PyInstaller>=6.0.0

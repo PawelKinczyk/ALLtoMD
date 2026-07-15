@@ -55,6 +55,23 @@ def find_tesseract(explicit_path: str | None = None) -> str | None:
     return None
 
 
+def _ensure_tessdata_prefix(tesseract_cmd: str) -> None:
+    """Set TESSDATA_PREFIX environment variable when using a bundled Tesseract.
+
+    PyInstaller bundles tessdata next to tesseract.exe inside the one-dir
+    bundle (``tesseract/tessdata/``). Tesseract (4.x/5.x) expects
+    ``TESSDATA_PREFIX`` to point directly at the ``tessdata`` directory
+    itself — pointing at its parent makes Tesseract look for
+    ``<parent>/pol.traineddata`` instead of ``<parent>/tessdata/pol.traineddata``
+    and fail with "Failed to load languages".
+    """
+    if not getattr(sys, 'frozen', False):
+        return
+    tessdata = Path(tesseract_cmd).parent / "tessdata"
+    if tessdata.is_dir():
+        os.environ["TESSDATA_PREFIX"] = str(tessdata) + os.sep
+
+
 def ocr_image(img: Image.Image, lang: str = "pol+eng", tesseract_cmd: str | None = None) -> str:
     """Run Tesseract OCR on a PIL Image. Returns extracted text."""
     # Auto-detect tesseract path if none explicitly given
@@ -63,6 +80,7 @@ def ocr_image(img: Image.Image, lang: str = "pol+eng", tesseract_cmd: str | None
         import pytesseract
         if cmd:
             pytesseract.pytesseract.tesseract_cmd = cmd
+            _ensure_tessdata_prefix(cmd)
         return pytesseract.image_to_string(img, lang=lang)
     except Exception as e:
         return f"[OCR błąd: {e}]"
@@ -79,6 +97,7 @@ def check_tesseract(tesseract_cmd: str | None = None) -> tuple[bool, str]:
         import pytesseract
         if cmd:
             pytesseract.pytesseract.tesseract_cmd = cmd
+            _ensure_tessdata_prefix(cmd)
         version = pytesseract.get_tesseract_version()
         return True, str(version)
     except Exception as e:

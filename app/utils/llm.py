@@ -67,7 +67,18 @@ class LLMClient:
             "a concise 2-3 sentence summary in the same language as the document. "
             "Return ONLY the summary text. No markdown, no prefixes, no labels."
         )
-        return self._chat(prompt, content, max_tokens=256).strip()
+        raw = self._chat(prompt, content, max_tokens=256).strip()
+        return self._strip_summary_leadin(raw)
+
+    @staticmethod
+    def _strip_summary_leadin(text: str) -> str:
+        """Strip a leaked Markdown heading or "Summary:"/"Podsumowanie:" label
+        some models prepend despite being told not to (e.g. "## Summary\n\n...",
+        "Summary: ...")."""
+        text = text.strip()
+        text = re.sub(r'^#{1,6}\s*(summary|podsumowanie)\s*\n+', '', text, flags=re.IGNORECASE)
+        text = re.sub(r'^(summary|podsumowanie)\s*:\s*', '', text, flags=re.IGNORECASE)
+        return text.strip()
 
     # ------------------------------------------------------------------ #
     #  Internal

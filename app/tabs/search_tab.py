@@ -1,6 +1,5 @@
-"""Full-text search tab with grep backend and Python rglob fallback."""
+"""Full-text search tab — thin UI over app.core.search."""
 
-import subprocess
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
@@ -9,16 +8,12 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import QSettings
 
+from app.core.search import search_vault
 from app.utils.i18n import tr, get_language
 
 
 class SearchTab(QWidget):
-    """Full-text search across converted Markdown files.
-
-    Attempts ``grep -rnl`` via subprocess first; falls back to a pure-Python
-    walk using ``Path.rglob`` + ``read_text`` + ``find`` when grep is
-    unavailable (e.g. on Windows without Git Bash in PATH).
-    """
+    """Full-text search across converted Markdown files (grep + Python fallback)."""
 
     def __init__(self):
         super().__init__()
@@ -101,7 +96,7 @@ class SearchTab(QWidget):
         self.results_text.clear()
         QApplication.processEvents()   # allow the UI to repaint
 
-        results = self._search_with_grep(query, output_dir)
+        results = search_vault(query, output_dir)
 
         if not results:
             self.info_label.setText(tr("search.no_results", L))
@@ -111,44 +106,3 @@ class SearchTab(QWidget):
             )
             self.results_text.setPlainText("\n".join(results))
 
-    def _search_with_grep(self, query: str, output_dir: Path) -> list[str]:
-        """Try ``grep -rnl`` first, fall back to Python rglob on failure."""
-        try:
-            result = subprocess.run(
-                ["grep", "-rnl", query, str(output_dir)],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            if result.returncode == 0:
-                return [
-                    line.strip()
-                    for line in result.stdout.splitlines()
-                    if line.strip()
-                ]
-            if result.returncode == 1:
-                return []   # no matches
-            # Any other exit code → grep error; fall through to Python path
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            pass
-
-        return self._search_python(query, output_dir)
-
-    # ------------------------------------------------------------------ #
-    #  Python fallback
-    # ------------------------------------------------------------------ #
-
-    def _search_python(self, query: str, output_dir: Path) -> list[str]:
-        """Pure-Python fallback: walk all files and search case-insensitively."""
-        results: list[str] = []
-        query_lower = query.lower()
-        for fpath in sorted(output_dir.rglob("*")):
-            if not fpath.is_file():
-                continue
-            try:
-                text = fpath.read_text(encoding="utf-8", errors="replace")
-                if query_lower in text.lower():
-                    results.append(str(fpath))
-            except Exception:
-                continue
-        return results

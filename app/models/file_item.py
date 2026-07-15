@@ -22,6 +22,7 @@ class FileType(Enum):
     ODP = "odp"
     HEIC = "heic"
     OLD_DOC = "old_doc"
+    ARCHIVE = "archive"
     OTHER = "other"
 
 

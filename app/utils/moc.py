@@ -24,11 +24,19 @@ def generate_moc_notes(
     _log("Generowanie indeksów MOC…", "info")
 
     # Collect all generated .md files grouped by folder
+    _SKIP_DIRS = {"_attachments", "_templates"}
+    _SKIP_PREFIXES = ("_",)  # _conversion_report.md, _index.md (latter already filtered below)
+
     folders: dict[Path, list[Path]] = {}
     for md_file in output_dir.rglob("*.md"):
         if md_file.name.startswith("_index"):
             continue  # Don't index MOC files themselves
         rel = md_file.relative_to(output_dir)
+        # Skip special directories and files with underscore prefix
+        if set(rel.parts) & _SKIP_DIRS:
+            continue
+        if rel.name.startswith(_SKIP_PREFIXES):
+            continue
         folder = rel.parent
         folders.setdefault(folder, []).append(rel)
 

@@ -25,6 +25,7 @@ def has_file_changed(source_path: Path, md_path: Path) -> bool:
         current_mtime, tz=timezone.utc
     ).isoformat()
 
+    existing_text = ""
     try:
         existing_text = md_path.read_text(encoding="utf-8")
         m = re.search(r'^source_mtime:\s*"([^"]*)"', existing_text, re.MULTILINE)

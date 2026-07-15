@@ -12,7 +12,7 @@ from app.tabs.preview_tab import PreviewTab
 from app.tabs.search_tab import SearchTab
 from app.workers.scanner import ScannerThread, classify_file
 from app.workers.converter import ConverterThread
-from app.workers.ocr_engine import check_tesseract, find_tesseract
+from app.utils.ocr_engine import check_tesseract, find_tesseract
 from app.workers.watch_worker import WatchWorker
 from app.models.file_item import FileItem, DrawingMode
 from app.ui.ribbon import RibbonBar
@@ -165,19 +165,31 @@ class MainWindow(QMainWindow):
 
     def _check_deps(self):
         lang = self._current_lang
-        auto_path = find_tesseract()
-        if auto_path:
-            ok, info = check_tesseract(auto_path)
+        # User-provided path takes priority over auto-detection
+        tess_cmd = self.setup_tab.tesseract_cmd()
+        if tess_cmd:
+            ok, info = check_tesseract(tess_cmd)
             if ok:
                 self.status.showMessage(
-                    tr("status.tesseract_found", lang).format(info, auto_path)
+                    tr("status.tesseract_user", lang).format(info)
                 )
                 return
-        # No Tesseract found — warn the user
+        else:
+            auto_path = find_tesseract()
+            if auto_path:
+                ok, info = check_tesseract(auto_path)
+                if ok:
+                    self.status.showMessage(
+                        tr("status.tesseract_auto", lang).format(info, auto_path)
+                    )
+                    return
+            ok, info = False, ""
+
+        # No working Tesseract — warn the user
         QMessageBox.warning(
             self,
             tr("dialog.tesseract_missing", lang),
-            tr("dialog.tesseract_missing_msg", lang),
+            tr("dialog.tesseract_missing_msg", lang).format(info),
         )
 
     # ------------------------------------------------------------------ #
@@ -189,9 +201,9 @@ class MainWindow(QMainWindow):
         self.progress_tab.reset()
 
         self._scanner = ScannerThread(source_dir)
-        self._scanner.progress.connect(self._on_scan_progress)
-        self._scanner.finished.connect(self._on_scan_finished)
-        self._scanner.cancelled.connect(self._on_scan_cancelled)
+        self._scanner.scan_progress.connect(self._on_scan_progress)
+        self._scanner.scan_finished.connect(self._on_scan_finished)
+        self._scanner.scan_cancelled.connect(self._on_scan_cancelled)
         self._scanner.start()
 
     def _on_scan_progress(self, msg: str):
@@ -277,11 +289,11 @@ class MainWindow(QMainWindow):
             folder_tags_depth=self.setup_tab.folder_tags_depth(),
             template_dir=self.setup_tab.template_dir(),
         )
-        self._converter.progress.connect(self._on_convert_progress)
-        self._converter.log.connect(self.progress_tab.append_log)
-        self._converter.attachment_extracted.connect(self._on_attachment_extracted)
-        self._converter.finished.connect(self._on_convert_finished)
-        self._converter.cancelled.connect(self._on_convert_cancelled)
+        self._converter.conversion_progress.connect(self._on_convert_progress)
+        self._converter.conversion_log.connect(self.progress_tab.append_log)
+        self._converter.conversion_attachment.connect(self._on_attachment_extracted)
+        self._converter.conversion_finished.connect(self._on_convert_finished)
+        self._converter.conversion_cancelled.connect(self._on_convert_cancelled)
         self._converter.start()
 
         self.progress_tab.on_conversion_started()
@@ -295,9 +307,9 @@ class MainWindow(QMainWindow):
             tr("status.attachment_extracted", self._current_lang).format(count, source_name)
         )
 
-    def _on_convert_finished(self):
+    def _on_convert_finished(self, result: dict | None = None):
         self._converter = None
-        self.progress_tab.on_finished()
+        self.progress_tab.on_finished(result)
         self.status.showMessage(tr("status.convert_done", self._current_lang))
 
     def _on_convert_cancelled(self):
@@ -488,15 +500,15 @@ class MainWindow(QMainWindow):
             folder_tags_depth=self.setup_tab.folder_tags_depth(),
             template_dir=self.setup_tab.template_dir(),
         )
-        self._watch_converter.progress.connect(self._on_convert_progress)
-        self._watch_converter.log.connect(self.progress_tab.append_log)
-        self._watch_converter.finished.connect(self._on_watch_convert_finished)
-        self._watch_converter.cancelled.connect(self._on_watch_convert_finished)
+        self._watch_converter.conversion_progress.connect(self._on_convert_progress)
+        self._watch_converter.conversion_log.connect(self.progress_tab.append_log)
+        self._watch_converter.conversion_finished.connect(self._on_watch_convert_finished)
+        self._watch_converter.conversion_cancelled.connect(self._on_watch_convert_finished)
         self._watch_converter.start()
         self.status.showMessage(
             tr("status.watch_converting", self._current_lang).format(item.source_path.name)
         )
 
-    def _on_watch_convert_finished(self):
+    def _on_watch_convert_finished(self, result: dict | None = None):
         """Clean up after a watch-mode single-file conversion."""
         self._watch_converter = None

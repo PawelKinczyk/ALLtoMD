@@ -9,8 +9,26 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
+import signal
 import sys
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+
+# Global flag for graceful shutdown on SIGINT
+_cancelled = False
+
+
+def _handle_sigint(signum, frame):
+    global _cancelled
+    _cancelled = True
+    print("\nInterrupted — finishing current files…", file=sys.stderr)
+
+
+signal.signal(signal.SIGINT, _handle_sigint)
+
+# Deferred imports to avoid heavy deps at parse-arg time
+# check_tesseract is imported lazily in main()
 
 
 def main() -> None:
@@ -28,6 +46,8 @@ def main() -> None:
     # OCR
     p.add_argument("--ocr-lang", default="pol+eng",
                    help="OCR language(s) (default: pol+eng)")
+    p.add_argument("--dpi", type=int, default=300,
+                   help="DPI for image/pdf rendering (default: 300)")
 
     # Behaviour
     p.add_argument("--copy-originals", action="store_true",
@@ -35,6 +55,8 @@ def main() -> None:
     p.add_argument("--update-mode", default="overwrite",
                    choices=["overwrite", "changed_only", "skip"],
                    help="How to handle existing .md files (default: overwrite)")
+    p.add_argument("--quiet", action="store_true",
+                   help="Suppress progress messages, only errors")
 
     # Tags & organisation
     p.add_argument("--tags", default="",
@@ -54,14 +76,21 @@ def main() -> None:
     p.add_argument("--ai-endpoint", default="",
                    help="OpenAI-compatible API endpoint for AI features")
     p.add_argument("--ai-key", default="",
-                   help="API key for the AI endpoint")
+                   help="API key for the AI endpoint (prefer ALLTOMD_AI_KEY env var)")
     p.add_argument("--ai-model", default="",
                    help="Model name for the AI endpoint")
+    p.add_argument("--ai-auto-tags", action="store_true",
+                   help="Auto-generate tags using the AI endpoint")
+    p.add_argument("--ai-auto-summary", action="store_true",
+                   help="Auto-generate summaries using the AI endpoint")
 
     args = p.parse_args()
 
+    # Resolve AI key: env var takes priority over CLI flag (no key in ps/argv)
+    ai_key = os.environ.get("ALLTOMD_AI_KEY", args.ai_key)
+
     # ------------------------------------------------------------------
-    # Validate inputs early
+    # Validate inputs
     # ------------------------------------------------------------------
     if not args.source.exists():
         print(f"Error: source path does not exist: {args.source}", file=sys.stderr)
@@ -73,78 +102,113 @@ def main() -> None:
         sys.exit(1)
 
     # ------------------------------------------------------------------
-    # Logging (mirrors main.py but writes to a separate file)
+    # Tesseract check
     # ------------------------------------------------------------------
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(message)s",
-        handlers=[
-            logging.FileHandler("alltomd-cli.log", encoding="utf-8"),
-            logging.StreamHandler(),
-        ],
+    from app.utils.ocr_engine import find_tesseract
+    tesseract_cmd = find_tesseract()
+    if not tesseract_cmd:
+        print("Warning: Tesseract OCR not found — scanned/image PDFs will be "
+              "marked as OCR errors in the report. Install tesseract-ocr for OCR support.",
+              file=sys.stderr)
+
+    # ------------------------------------------------------------------
+    # Logging
+    # ------------------------------------------------------------------
+    log_dir = Path(os.environ.get("ALLTOMD_LOG_DIR", os.getcwd()))
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_file = log_dir / "alltomd.log"
+
+    file_handler = RotatingFileHandler(
+        log_file, encoding="utf-8", maxBytes=2 * 1024 * 1024, backupCount=5
     )
+    file_handler.setLevel(logging.INFO)
+    file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
+
+    stream_handler = logging.StreamHandler()
+    stream_handler.setLevel(logging.WARNING if args.quiet else logging.INFO)
+    stream_handler.setFormatter(logging.Formatter("[%(levelname)s] %(message)s"))
+
+    # Root logger — used by app.core.pipeline (logger.info)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.INFO)
+    root_logger.handlers.clear()
+    root_logger.addHandler(file_handler)
+    root_logger.addHandler(stream_handler)
 
     # ------------------------------------------------------------------
-    # QCoreApplication – required for QThread signal/slot machinery
-    # even when running synchronously.
+    # Scan (pure Python — no PyQt6)
     # ------------------------------------------------------------------
-    from PyQt6.QtCore import QCoreApplication
+    from app.core.scan import scan_directory, classify_file
 
-    _app = QCoreApplication(sys.argv)
+    if args.source.is_file():
+        item = classify_file(args.source)
+        items = [item] if item else []
+    else:
+        def _progress(msg: str):
+            if not args.quiet:
+                print(msg)
 
-    # ------------------------------------------------------------------
-    # Scan
-    # ------------------------------------------------------------------
-    from app.workers.scanner import ScannerThread
-
-    scanner = ScannerThread(args.source)
-    items: list = []
-
-    def _on_scan_finished(result: list) -> None:
-        nonlocal items
-        items = result
-
-    scanner.finished.connect(_on_scan_finished)
-    scanner.run()  # synchronous call – runs in the current thread
+        items = scan_directory(args.source, on_progress=_progress)
 
     if not items:
         print("No supported files found.")
         sys.exit(0)
 
-    print(f"Found {len(items)} file(s). Converting…")
+    if not args.quiet:
+        print(f"Found {len(items)} file(s). Converting…")
 
     # ------------------------------------------------------------------
-    # Convert
+    # Convert (pure Python — no PyQt6)
     # ------------------------------------------------------------------
-    from app.workers.converter import ConverterThread
+    from app.core.pipeline import ConversionPipeline
 
-    # Parse comma-separated tags
     user_tags = [t.strip() for t in args.tags.split(",") if t.strip()]
-
-    # Ensure the output directory exists
     args.output.mkdir(parents=True, exist_ok=True)
 
-    converter = ConverterThread(
+    def _log(msg: str, level: str):
+        # Forward to root logger — handlers (file + stream) control destination
+        log_level = getattr(logging, level.upper(), logging.INFO)
+        logging.getLogger().log(log_level, msg)
+
+    pipeline = ConversionPipeline(
         items=items,
-        source_dir=args.source,
+        source_dir=args.source if args.source.is_dir() else args.source.parent,
         output_dir=args.output,
         ocr_lang=args.ocr_lang,
         copy_originals=args.copy_originals,
         update_mode=args.update_mode,
-        tesseract_cmd=None,  # auto-detect (bundled, PATH, or typical locations)
+        tesseract_cmd=tesseract_cmd,
         user_tags=user_tags,
+        dpi=args.dpi,
         ai_endpoint=args.ai_endpoint,
-        ai_key=args.ai_key,
+        ai_key=ai_key,
         ai_model=args.ai_model,
+        ai_auto_tags=args.ai_auto_tags,
+        ai_auto_summary=args.ai_auto_summary,
         generate_moc=args.moc,
         folder_tags_enabled=args.folder_tags,
         folder_tags_depth=args.folder_tags_depth,
         template_dir=args.template_dir,
+        on_progress=lambda cur, tot, name: (
+            print(f"[{cur}/{tot}] {name}") if not args.quiet else None
+        ),
+        on_log=_log,
+        is_cancelled=lambda: _cancelled,
     )
-    converter.log.connect(lambda msg, level: print(f"[{level}] {msg}"))
-    converter.run()  # synchronous call – signals are dispatched immediately
 
-    print("Done.")
+    result = pipeline.execute()
+
+    if not args.quiet:
+        print(f"\nDone. OK: {result['ok']}, skipped: {result['skipped']}, "
+              f"errors: {len(result['errors'])}")
+
+    if _cancelled:
+        print("Interrupted by user (SIGINT)", file=sys.stderr)
+        sys.exit(130)
+
+    if result["errors"]:
+        sys.exit(2)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

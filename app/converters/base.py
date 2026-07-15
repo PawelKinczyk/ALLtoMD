@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from PIL import Image
 
 from app.models.file_item import FileItem, DrawingMode
-from app.workers.ocr_engine import ocr_image
+from app.utils.ocr_engine import ocr_image
 
 
 @dataclass
@@ -55,10 +55,16 @@ class BaseConverter(abc.ABC):
 
     @staticmethod
     def _join_pages(page_sections: list[tuple[int, str]]) -> str:
-        """Join per-page text sections into a single Markdown string."""
+        """Join per-page text sections into a single Markdown string.
+
+        Page 1 gets no heading (matching DOCX, which only inserts a
+        "## Strona N" heading on an actual page-break) so the content fed
+        to the LLM doesn't start with a Markdown header — that was priming
+        the model to echo a heading back into the AI summary.
+        """
         parts: list[str] = []
         for page_num, text in page_sections:
-            if page_num == 0:
+            if page_num <= 1:
                 parts.append(text.strip())
             else:
                 parts.append(f"## Strona {page_num}\n\n{text.strip()}")

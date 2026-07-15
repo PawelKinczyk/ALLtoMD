@@ -110,9 +110,13 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Konwersja (watch): {0}",
         LANG_EN: "Converting (watch): {0}",
     },
-    "status.tesseract_found": {
-        LANG_PL: "Tesseract {0} – wykryto: {1}",
-        LANG_EN: "Tesseract {0} – detected: {1}",
+    "status.tesseract_auto": {
+        LANG_PL: "Tesseract {0} – wykryto automatycznie: {1}",
+        LANG_EN: "Tesseract {0} – auto-detected: {1}",
+    },
+    "status.tesseract_user": {
+        LANG_PL: "Tesseract {0} (ścieżka użytkownika) – gotowy.",
+        LANG_EN: "Tesseract {0} (user path) – ready.",
     },
     "status.attachment_extracted": {
         LANG_PL: "Wydobyto {0} obraz(ów) z {1}",
@@ -170,12 +174,18 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: (
             "Nie wykryto Tesseract OCR.\n\n"
             "Pobierz: https://github.com/UB-Mannheim/tesseract/wiki\n"
-            "Wymagane języki: pol, eng"
+            "Wymagane języki: pol, eng\n\n"
+            "Możesz też wskazać tesseract.exe ręcznie w sekcji\n"
+            "\"Ścieżka do Tesseract OCR\" w zakładce Konfiguracja.\n\n"
+            "Szczegóły: {0}"
         ),
         LANG_EN: (
             "Tesseract OCR not detected.\n\n"
             "Download: https://github.com/UB-Mannheim/tesseract/wiki\n"
-            "Required languages: pol, eng"
+            "Required languages: pol, eng\n\n"
+            "You can also point to tesseract.exe manually in the\n"
+            "\"Tesseract OCR path\" section of the Setup tab.\n\n"
+            "Details: {0}"
         ),
     },
 
@@ -218,6 +228,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Watch mode (automatyczne wykrywanie)",
         LANG_EN: "Watch mode (automatic detection)",
     },
+    "setup.tesseract_path": {
+        LANG_PL: "Ścieżka do Tesseract OCR (opcjonalnie)",
+        LANG_EN: "Tesseract OCR path (optional)",
+    },
 
     # -- Placeholders -- #
     "setup.src_placeholder": {
@@ -243,6 +257,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "setup.ai_model_placeholder": {
         LANG_PL: "gpt-4o / llama3 / mistral",
         LANG_EN: "gpt-4o / llama3 / mistral",
+    },
+    "setup.tesseract_placeholder": {
+        LANG_PL: "Zostaw puste (auto-detekcja), np. C:\\Program Files\\Tesseract-OCR\\tesseract.exe",
+        LANG_EN: "Leave empty (auto-detect), e.g. C:\\Program Files\\Tesseract-OCR\\tesseract.exe",
     },
 
     # -- Buttons -- #
@@ -443,6 +461,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "setup.dialog_templates": {
         LANG_PL: "Wybierz folder z szablonami",
         LANG_EN: "Select templates folder",
+    },
+    "setup.dialog_tesseract": {
+        LANG_PL: "Wskaż tesseract.exe",
+        LANG_EN: "Locate tesseract.exe",
     },
     "setup.dialog_save_config": {
         LANG_PL: "Zapisz konfigurację",
@@ -663,6 +685,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Stary Office",
         LANG_EN: "Legacy Office",
     },
+    "filetype.archive": {
+        LANG_PL: "Archiwum",
+        LANG_EN: "Archive",
+    },
     "filetype.other": {
         LANG_PL: "Inny",
         LANG_EN: "Other",
@@ -793,8 +819,8 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_EN: "{0} files · {1} selected{2}",
     },
     "progress.unsupported_hint": {
-        LANG_PL: "⚠ Pliki nieobsługiwane (nie zostaną skonwertowane)",
-        LANG_EN: "⚠ Unsupported files (will not be converted)",
+        LANG_PL: "⚠ Pliki nieobsługiwane (załączone jako notatki referencyjne)",
+        LANG_EN: "⚠ Unsupported files (attached as reference notes)",
     },
 }
 

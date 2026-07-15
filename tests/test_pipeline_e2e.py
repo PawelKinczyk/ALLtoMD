@@ -1,0 +1,85 @@
+"""E2E test — ConversionPipeline on a temp directory with real files."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from app.core.pipeline import ConversionPipeline
+from app.core.scan import scan_directory
+
+
+class TestPipelineE2E:
+    def test_two_txt_files(self, tmp_path):
+        source = tmp_path / "source"
+        source.mkdir()
+        output = tmp_path / "vault"
+
+        (source / "a.txt").write_text("Content A")
+        (source / "b.txt").write_text("Content B")
+
+        items = scan_directory(source)
+        assert len(items) == 2
+
+        pipeline = ConversionPipeline(
+            items=items,
+            source_dir=source,
+            output_dir=output,
+            ocr_lang="pol+eng",
+            copy_originals=False,
+            update_mode="overwrite",
+            tesseract_cmd=None,
+            generate_moc=True,
+        )
+
+        result = pipeline.execute()
+        assert result["ok"] == 2
+        assert result["skipped"] == 0
+        assert len(result["errors"]) == 0
+
+        # Verify files exist
+        assert (output / "a.md").exists()
+        assert (output / "b.md").exists()
+        # MOC
+        assert (output / "_index.md").exists()
+
+        # Verify content
+        a_content = (output / "a.md").read_text()
+        assert "Content A" in a_content
+        assert 'title: "a"' in a_content
+        assert "source_hash" in a_content
+
+        # Verify report
+        report = (output / "_conversion_report.md").read_text()
+        assert "Skonwertowane" in report
+        assert "| 2 |" in report
+
+    def test_changed_only_skips_unchanged(self, tmp_path):
+        source = tmp_path / "source"
+        source.mkdir()
+        output = tmp_path / "vault"
+
+        (source / "file.txt").write_text("original")
+
+        items1 = scan_directory(source)
+
+        pipeline1 = ConversionPipeline(
+            items=items1, source_dir=source, output_dir=output,
+            ocr_lang="pol+eng", copy_originals=False, update_mode="overwrite",
+            tesseract_cmd=None,
+        )
+        result1 = pipeline1.execute()
+        assert result1["ok"] == 1
+        assert (output / "file.md").exists()
+
+        # Second pass with changed_only — N-05 fixed: should skip, not re-convert
+        items2 = scan_directory(source)
+        pipeline2 = ConversionPipeline(
+            items=items2, source_dir=source, output_dir=output,
+            ocr_lang="pol+eng", copy_originals=False, update_mode="changed_only",
+            tesseract_cmd=None,
+        )
+        result2 = pipeline2.execute()
+        assert result2["ok"] == 0  # skipped — not re-converted
+        assert result2["skipped"] == 1
+        assert (output / "file.md").exists()

@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
@@ -37,6 +36,7 @@ _FILE_TYPE_I18N = {
     FileType.ODP:       "filetype.odp",
     FileType.HEIC:      "filetype.heic",
     FileType.OLD_DOC:   "filetype.old_doc",
+    FileType.ARCHIVE:   "filetype.archive",
     FileType.OTHER:     "filetype.other",
 }
 
@@ -69,6 +69,7 @@ FILE_TYPE_COLORS = {
     FileType.ODP:       "#ffb74d",
     FileType.HEIC:      "#ef9a9a",
     FileType.OLD_DOC:   "#ff4444",
+    FileType.ARCHIVE:   "#ffb74d",
     FileType.OTHER:     "#9e9e9e",
 }
 
@@ -79,7 +80,7 @@ _FILTERABLE_TYPES = [
     FileType.TXT, FileType.MARKDOWN, FileType.CSV,
     FileType.HTML, FileType.RTF, FileType.EPUB,
     FileType.EMAIL, FileType.ODT, FileType.ODS, FileType.ODP,
-    FileType.HEIC, FileType.OLD_DOC, FileType.OTHER,
+    FileType.HEIC, FileType.OLD_DOC, FileType.ARCHIVE, FileType.OTHER,
 ]
 
 
@@ -417,7 +418,7 @@ class ProgressTab(QWidget):
 
         for item in items:
             tree_item = QTreeWidgetItem()
-            tree_item.setCheckState(self.COL_CHECK, Qt.CheckState.Checked if item.supported else Qt.CheckState.Unchecked)
+            tree_item.setCheckState(self.COL_CHECK, Qt.CheckState.Checked)
             tree_item.setText(self.COL_NAME, item.source_path.name)
             tree_item.setText(self.COL_TYPE, self._file_type_label(item.file_type))
             tree_item.setText(self.COL_PAGES, str(item.page_count))
@@ -471,7 +472,7 @@ class ProgressTab(QWidget):
 
     def add_item(self, item: FileItem, default_mode: DrawingMode = DrawingMode.FULL):
         tree_item = QTreeWidgetItem()
-        tree_item.setCheckState(self.COL_CHECK, Qt.CheckState.Checked if item.supported else Qt.CheckState.Unchecked)
+        tree_item.setCheckState(self.COL_CHECK, Qt.CheckState.Checked)
         tree_item.setText(self.COL_NAME, item.source_path.name)
         tree_item.setText(self.COL_TYPE, self._file_type_label(item.file_type))
         tree_item.setText(self.COL_PAGES, str(item.page_count))
@@ -527,7 +528,7 @@ class ProgressTab(QWidget):
             tree_item = self.tree.topLevelItem(i)
             if tree_item.checkState(self.COL_CHECK) == Qt.CheckState.Checked:
                 item = tree_item.data(0, Qt.ItemDataRole.UserRole)
-                if item and item.supported:
+                if item:
                     checked.append(item)
         return checked
 
@@ -590,7 +591,7 @@ class ProgressTab(QWidget):
         self.deselect_all_btn.setEnabled(False)
         self.invert_btn.setEnabled(False)
 
-    def on_finished(self):
+    def on_finished(self, result: dict | None = None):
         L = self._lang
         self.current_label.setText(tr("progress.conversion_done", L))
         self.start_btn.setEnabled(False)
@@ -630,7 +631,7 @@ class ProgressTab(QWidget):
             item = self.tree.topLevelItem(i)
             if not item.isHidden():
                 file_item: FileItem = item.data(0, Qt.ItemDataRole.UserRole)
-                if file_item and file_item.supported:
+                if file_item:
                     item.setCheckState(self.COL_CHECK, Qt.CheckState.Checked)
         self._update_stats()
 
@@ -644,7 +645,7 @@ class ProgressTab(QWidget):
             item = self.tree.topLevelItem(i)
             if not item.isHidden():
                 file_item: FileItem = item.data(0, Qt.ItemDataRole.UserRole)
-                if file_item and file_item.supported:
+                if file_item:
                     current = item.checkState(self.COL_CHECK) == Qt.CheckState.Checked
                     item.setCheckState(self.COL_CHECK, Qt.CheckState.Unchecked if current else Qt.CheckState.Checked)
         self._update_stats()
@@ -656,7 +657,9 @@ class ProgressTab(QWidget):
 
     def _open_output(self):
         if self._output_dir and self._output_dir.exists():
-            os.startfile(str(self._output_dir))
+            from PyQt6.QtGui import QDesktopServices
+            from PyQt6.QtCore import QUrl
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._output_dir)))
 
     def _open_obsidian(self):
         if not self._output_dir:

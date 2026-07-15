@@ -1,5 +1,6 @@
 import json
 import re
+import sys
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
@@ -260,6 +261,20 @@ class SetupTab(QWidget):
 
         layout.addWidget(self.ai_group)
 
+        # --- Tesseract path (hidden when bundled in EXE) ---
+        self.tess_group = QGroupBox(tr("setup.tesseract_path", L))
+        tess_layout = QHBoxLayout(self.tess_group)
+        self.tess_edit = QLineEdit()
+        self.tess_edit.setPlaceholderText(tr("setup.tesseract_placeholder", L))
+        self.tess_btn = QPushButton(tr("setup.browse", L))
+        self.tess_btn.clicked.connect(self._browse_tesseract)
+        tess_layout.addWidget(self.tess_edit)
+        tess_layout.addWidget(self.tess_btn)
+        if getattr(sys, 'frozen', False):
+            self.tess_group.hide()
+        else:
+            layout.addWidget(self.tess_group)
+
         # --- Scan / Cancel buttons ---
         btn_row = QHBoxLayout()
         self.scan_btn = QPushButton(tr("setup.scan", L))
@@ -320,6 +335,7 @@ class SetupTab(QWidget):
         self.opt_group.setTitle(tr("setup.conversion_options", L))
         self.tags_group.setTitle(tr("setup.tags_attributes", L))
         self.ai_group.setTitle(tr("setup.ai_llm", L))
+        self.tess_group.setTitle(tr("setup.tesseract_path", L))
         self.watch_group.setTitle(tr("setup.watch_mode", L))
 
         # Placeholders
@@ -329,11 +345,13 @@ class SetupTab(QWidget):
         self.tags_edit.setPlaceholderText(tr("setup.tags_placeholder", L))
         self.ai_key_edit.setPlaceholderText(tr("setup.ai_key_placeholder", L))
         self.ai_model_edit.setPlaceholderText(tr("setup.ai_model_placeholder", L))
+        self.tess_edit.setPlaceholderText(tr("setup.tesseract_placeholder", L))
 
         # Buttons
         self.src_btn.setText(tr("setup.browse", L))
         self.out_btn.setText(tr("setup.browse", L))
         self.tmpl_btn.setText(tr("setup.browse", L))
+        self.tess_btn.setText(tr("setup.browse", L))
         self.scan_btn.setText(tr("setup.scan", L))
         self.cancel_scan_btn.setText(tr("setup.cancel_scan", L))
         self.export_cfg_btn.setText(tr("setup.export_config", L))
@@ -442,6 +460,7 @@ class SetupTab(QWidget):
         s = self._settings
         self.src_edit.setText(s.value("source_dir", ""))
         self.out_edit.setText(s.value("output_dir", ""))
+        self.tess_edit.setText(s.value("tesseract_cmd", ""))
         self.tmpl_edit.setText(s.value("template_dir", ""))
 
         ocr_idx = self.ocr_lang_combo.findText(s.value("ocr_lang", "pol+eng"))
@@ -492,6 +511,7 @@ class SetupTab(QWidget):
         s = self._settings
         s.setValue("source_dir", self.src_edit.text().strip())
         s.setValue("output_dir", self.out_edit.text().strip())
+        s.setValue("tesseract_cmd", self.tess_edit.text().strip())
         s.setValue("template_dir", self.tmpl_edit.text().strip())
         s.setValue("ocr_lang", self.ocr_lang_combo.currentText())
         s.setValue("copy_originals", "true" if self.copy_originals_cb.isChecked() else "false")
@@ -553,6 +573,14 @@ class SetupTab(QWidget):
         if d:
             self.tmpl_edit.setText(d)
 
+    def _browse_tesseract(self):
+        title = tr("setup.dialog_tesseract", self._lang)
+        f, _ = QFileDialog.getOpenFileName(
+            self, title, "", "Executable (*.exe);;All files (*)"
+        )
+        if f:
+            self.tess_edit.setText(f)
+
     # ------------------------------------------------------------------ #
     #  Scan / Cancel
     # ------------------------------------------------------------------ #
@@ -588,7 +616,7 @@ class SetupTab(QWidget):
     # ------------------------------------------------------------------ #
 
     _KNOWN_SETTINGS_KEYS = frozenset({
-        "source_dir", "output_dir", "template_dir",
+        "source_dir", "output_dir", "tesseract_cmd", "template_dir",
         "ocr_lang", "copy_originals", "drawing_mode", "update_mode",
         "generate_moc", "tags", "custom_attrs_count",
         "folder_tags_enabled", "folder_tags_depth",
@@ -613,6 +641,7 @@ class SetupTab(QWidget):
         for key in self._settings.allKeys():
             data[key] = self._settings.value(key, "")
         data = dict(sorted(data.items()))
+        data.pop("ai_key", None)  # security: never export the API key
 
         L = self._lang
         file_path, _ = QFileDialog.getSaveFileName(
@@ -654,6 +683,9 @@ class SetupTab(QWidget):
                 tr("setup.invalid_format_msg", L),
             )
             return
+
+        # Security: never import an API key from a JSON file
+        data.pop("ai_key", None)
 
         # Validate keys – warn about unknowns but let the user decide
         unknown = [k for k in data if not self._is_known_setting_key(k)]
@@ -719,8 +751,10 @@ class SetupTab(QWidget):
         return self.moc_cb.isChecked()
 
     def tesseract_cmd(self) -> str | None:
-        """Return explicit Tesseract path — always None since the EXE bundles Tesseract."""
-        return None
+        """Return the user-provided Tesseract path, or None to auto-detect
+        (bundled exe, PATH, or typical install locations)."""
+        t = self.tess_edit.text().strip()
+        return t if t else None
 
     def template_dir(self) -> Path | None:
         t = self.tmpl_edit.text().strip()
