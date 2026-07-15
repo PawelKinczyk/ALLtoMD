@@ -38,7 +38,7 @@ def _dedup_save(data: bytes, stem: str, ext: str, idx: int,
     dest = output_dir / filename
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
-    rel = str(dest.relative_to(output_dir.parent))
+    rel = str(dest.relative_to(output_dir))
     seen[h] = rel
     return rel
 
