@@ -9,6 +9,20 @@ class FileType(Enum):
     IMAGE = "image"
     DOCX = "docx"
     XLSX = "xlsx"
+    PPTX = "pptx"
+    TXT = "txt"
+    MARKDOWN = "markdown"
+    CSV = "csv"
+    HTML = "html"
+    RTF = "rtf"
+    EPUB = "epub"
+    EMAIL = "email"
+    ODT = "odt"
+    ODS = "ods"
+    ODP = "odp"
+    HEIC = "heic"
+    OLD_DOC = "old_doc"
+    ARCHIVE = "archive"
     OTHER = "other"
 
 
@@ -28,3 +42,4 @@ class FileItem:
     size_bytes: int = 0
     error: str = ""
     converted: bool = False
+    supported: bool = True   # False for unrecognized file extensions

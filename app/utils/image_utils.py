@@ -13,9 +13,21 @@ A4_H_MM = 297
 
 
 def open_image(path: Path) -> Image.Image:
-    img = Image.open(str(path))
-    if img.mode not in ("RGB", "L"):
-        img = img.convert("RGB")
+    ext = path.suffix.lower()
+    if ext == ".heic":
+        from pillow_heif import open_heif
+        heif_file = open_heif(str(path))
+        img = Image.frombytes(
+            heif_file.mode, heif_file.size,
+            heif_file.data if heif_file.mode != "RGBA" else heif_file.data,
+        )
+        # Convert RGBA to RGB if needed
+        if img.mode == "RGBA":
+            img = img.convert("RGB")
+    else:
+        img = Image.open(str(path))
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
     return img
 
 

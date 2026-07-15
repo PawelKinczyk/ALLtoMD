@@ -5,6 +5,7 @@ __pycache__/
 dist/
 build/
 *.spec
+!build.spec
 venv/
 .venv/
 env/
@@ -21,3 +22,5 @@ Thumbs.db
 
 # App
 *.log
+vendor/
+installer/
