@@ -5,6 +5,8 @@ from __future__ import annotations
 from app.models.file_item import FileItem
 from app.converters.base import BaseConverter, ConvertResult
 
+WPML = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+
 
 class DocxConverter(BaseConverter):
     """Convert .docx files to Markdown."""
@@ -20,6 +22,7 @@ class DocxConverter(BaseConverter):
             doc = Document(str(item.source_path))
             lines: list[str] = []
             page_num = 1
+            img_idx = 0
 
             for child in doc.element.body:
                 if isinstance(child, CT_P):
@@ -33,6 +36,19 @@ class DocxConverter(BaseConverter):
                             lines.append(f"\n---\n\n## Strona {page_num}\n")
                             break
                     md_line = self._para_to_md(para)
+
+                    # Check if this paragraph contains an inline drawing (image)
+                    has_drawing = any(
+                        el.tag == f'{{{WPML}}}drawing' for el in child.iter()
+                    )
+                    if has_drawing:
+                        placeholder = f"[IMG_IDX:{img_idx}]"
+                        img_idx += 1
+                        if md_line:
+                            md_line = f"{md_line}\n\n{placeholder}"
+                        else:
+                            md_line = placeholder
+
                     if md_line:
                         lines.append(md_line)
                 elif isinstance(child, CT_Tbl):

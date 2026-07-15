@@ -1,5 +1,6 @@
 """Conversion pipeline — pure Python (zero PyQt6). Usable from CLI and GUI wrappers."""
 
+import re
 import shutil
 import logging
 from datetime import datetime, timezone
@@ -241,7 +242,10 @@ class ConversionPipeline:
         result = converter.convert(item)
 
         embedded = self._extract_embedded(item)
+        # Convert paths from att_dir-relative to output_dir-relative
         if embedded:
+            att_dir = self._attachments_dir(item)
+            embedded = [str(att_dir.relative_to(self.output_dir) / p) for p in embedded]
             self.on_attachment(len(embedded), item.source_path.name)
 
         self._enrich_and_write(item, result.content, ocr_used=result.ocr_used,
@@ -268,6 +272,13 @@ class ConversionPipeline:
         title = item.source_path.stem
         source_rel = self._rel(item.source_path).as_posix()
         att_rel = self._attachment_rel_str_always(item)
+
+        # Compute depth for relative attachment path
+        md_rel = md_path.relative_to(self.output_dir)
+        depth = len(md_rel.parent.parts)
+        img_prefix = "../" * depth
+        if att_rel:
+            att_rel = img_prefix + att_rel
 
         source_mtime = datetime.fromtimestamp(
             item.source_path.stat().st_mtime, tz=timezone.utc
@@ -424,10 +435,23 @@ class ConversionPipeline:
         source_rel = self._rel(item.source_path).as_posix()
         att_rel = self._attachment_rel_str(item)
 
+        # Compute depth of the .md file relative to output_dir
+        # 0 = file directly in output_dir, 1 = one level deep, etc.
+        md_rel = md_path.relative_to(self.output_dir)
+        depth = len(md_rel.parent.parts)
+        img_prefix = "../" * depth
+
         body = content.strip() if content.strip() else "*Brak treści tekstowej.*"
+
+        # Replace inline image placeholders with actual ![[...]] links
         if embedded_images:
-            image_links = "\n\n".join(f"![[{ref}]]" for ref in embedded_images)
-            body += f"\n\n## Osadzone obrazy\n\n{image_links}"
+            body = self._resolve_image_placeholders(
+                body, embedded_images, img_prefix
+            )
+
+        # Adjust attachment link to be relative to the .md file
+        if att_rel:
+            att_rel = img_prefix + att_rel
 
         from app.utils.templates import load_template, render_template
 
@@ -482,6 +506,69 @@ class ConversionPipeline:
         md_path.write_text(md, encoding="utf-8")
         self.on_log(f"OK  {item.source_path.name}", "info")
         logger.info("Converted: %s", item.source_path)
+
+    @staticmethod
+    def _resolve_image_placeholders(
+        body: str, embedded_images: list[str], img_prefix: str
+    ) -> str:
+        """Replace [IMG_IDX:N] and [IMG_PAGE_IMG:N] with ![[path]] links.
+
+        - [IMG_IDX:N] maps directly to embedded_images[N] (DOCX, PPTX).
+        - [IMG_PAGE_IMG:N] consumes images from the list in order (PDF).
+        - Any embedded images not referenced by a placeholder are appended
+          in a trailing "Osadzone obrazy" section so nothing is lost.
+        """
+        idx_markers = [
+            (m.start(), int(m.group(1)))
+            for m in re.finditer(r'\[IMG_IDX:(\d+)\]', body)
+        ]
+        page_markers = [
+            (m.start(), int(m.group(1)))
+            for m in re.finditer(r'\[IMG_PAGE_IMG:(\d+)\]', body)
+        ]
+
+        used_indices: set[int] = set()
+
+        if idx_markers:
+            used_indices = {idx for _, idx in idx_markers}
+
+            def _replace_idx(match: re.Match) -> str:
+                i = int(match.group(1))
+                if 0 <= i < len(embedded_images):
+                    return f"![[{img_prefix}{embedded_images[i]}]]"
+                return match.group(0)
+
+            body = re.sub(r'\[IMG_IDX:(\d+)\]', _replace_idx, body)
+
+            remaining = [
+                img for i, img in enumerate(embedded_images)
+                if i not in used_indices
+            ]
+
+        elif page_markers:
+            consumed: int = 0
+
+            def _replace_page(match: re.Match) -> str:
+                nonlocal consumed
+                if consumed < len(embedded_images):
+                    img = embedded_images[consumed]
+                    consumed += 1
+                    return f"![[{img_prefix}{img}]]"
+                return match.group(0)
+
+            body = re.sub(r'\[IMG_PAGE_IMG:\d+\]', _replace_page, body)
+            remaining = embedded_images[consumed:]
+
+        else:
+            remaining = list(embedded_images)
+
+        if remaining:
+            image_links = "\n\n".join(
+                f"![[{img_prefix}{img}]]" for img in remaining
+            )
+            body += f"\n\n## Osadzone obrazy\n\n{image_links}"
+
+        return body
 
     # ------------------------------------------------------------------ #
     #  Embedded image extraction

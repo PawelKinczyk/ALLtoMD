@@ -53,5 +53,11 @@ class PdfConverter(BaseConverter):
             if self.max_pages > 0 and n > self.max_pages:
                 page_sections.append((0, f"\n*… podgląd ograniczony do {self.max_pages} z {n} stron.*"))
 
-        content = self._join_pages(page_sections)
+        # Append image placeholders so the pipeline can inline them
+        page_sections_with_imgs: list[tuple[int, str]] = []
+        for pn, text in page_sections:
+            page_sections_with_imgs.append(
+                (pn, text + f"\n\n[IMG_PAGE_IMG:{pn}]")
+            )
+        content = self._join_pages(page_sections_with_imgs)
         return ConvertResult(content=content, ocr_used=any_ocr, pages=n)

@@ -15,10 +15,16 @@ class PptxConverter(BaseConverter):
 
             prs = Presentation(str(item.source_path))
             slides_md: list[str] = []
+            img_idx = 0
 
             for slide_num, slide in enumerate(prs.slides, 1):
                 slide_lines = [f"## Slajd {slide_num}\n"]
+                slide_img_count = 0
                 for shape in slide.shapes:
+                    if shape.shape_type == 13:  # MSO_SHAPE_TYPE.PICTURE
+                        slide_img_count += 1
+                        continue
+
                     if shape.has_text_frame:
                         for para in shape.text_frame.paragraphs:
                             text = para.text.strip()
@@ -42,6 +48,11 @@ class PptxConverter(BaseConverter):
                                 rows.append("| " + " | ".join(["---"] * len(cells)) + " |")
                         slide_lines.append("\n".join(rows))
                         slide_lines.append("")
+
+                # Insert image placeholders for each image found on this slide
+                for _ in range(slide_img_count):
+                    slide_lines.append(f"[IMG_IDX:{img_idx}]")
+                    img_idx += 1
 
                 if len(slide_lines) > 1:
                     slides_md.append("\n".join(slide_lines))
