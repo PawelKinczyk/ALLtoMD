@@ -179,6 +179,9 @@ scan/convert/search logic — the CLI is not a reimplementation, it's the same e
 - Large-format drawings handled as full page / side-table / skip
 - Copying original source files into `_attachments/`
 - Source metadata extraction (author, title, keywords, EXIF) into frontmatter
+- Note titles are always derived from the filename with its real extension stripped
+  (`report.pdf` → `report`); optionally, remaining dots in multi-dot filenames
+  (`spec.v1.2.draft.docx`) can be replaced with a safe character — disabled by default
 - Change detection (mtime + SHA-256) to skip unchanged files on re-runs
 - Archive files (`.zip`/`.tar`/`.7z`/`.rar`) listed as reference notes; legacy `.doc`/`.xls`/`.ppt`
   detected and flagged instead of silently failing
@@ -240,6 +243,7 @@ python cli.py \
 | `--moc` | false | Generate Map of Content (`_index.md`) notes |
 | `--folder-tags` | false | Derive tags from folder hierarchy |
 | `--folder-tags-depth` | `1` | How many folder levels to use for folder tags |
+| `--title-dot-replacement` | — | Replace dots in the note title with this string (e.g. `_`); the file extension is always stripped regardless |
 | `--template-dir` | — | Directory with custom `{{placeholder}}` templates |
 | `--ai-endpoint` | — | OpenAI-compatible API endpoint for AI features |
 | `--ai-key` | — | API key for the AI endpoint (prefer the `ALLTOMD_AI_KEY` env var) |

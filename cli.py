@@ -67,6 +67,10 @@ def main() -> None:
                    help="Derive tags from folder hierarchy")
     p.add_argument("--folder-tags-depth", type=int, default=1,
                    help="How many folder levels to use for folder tags (default: 1)")
+    p.add_argument("--title-dot-replacement", default="",
+                   help="Replace dots in note titles with this string (e.g. '_'). "
+                        "Only affects the title, never the file extension. "
+                        "Disabled by default.")
 
     # Template system
     p.add_argument("--template-dir", type=Path, default=None,
@@ -188,6 +192,7 @@ def main() -> None:
         generate_moc=args.moc,
         folder_tags_enabled=args.folder_tags,
         folder_tags_depth=args.folder_tags_depth,
+        title_dot_replacement=args.title_dot_replacement,
         template_dir=args.template_dir,
         on_progress=lambda cur, tot, name: (
             print(f"[{cur}/{tot}] {name}") if not args.quiet else None

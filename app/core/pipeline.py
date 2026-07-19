@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
 
 from app.models.file_item import FileItem, FileType
-from app.utils.markdown_gen import generate_markdown
+from app.utils.markdown_gen import generate_markdown, make_title
 from app.utils.metadata import extract_metadata
 from app.utils.change_detection import has_file_changed
 from app.utils.hash_utils import file_sha256
@@ -46,6 +46,7 @@ class ConversionPipeline:
         generate_moc: bool = False,
         folder_tags_enabled: bool = False,
         folder_tags_depth: int = 1,
+        title_dot_replacement: str = "",
         template_dir: Path | None = None,
         dpi: int = 300,
         # Callbacks (replace Qt signals)
@@ -69,6 +70,7 @@ class ConversionPipeline:
         self.generate_moc = generate_moc
         self.folder_tags_enabled = folder_tags_enabled
         self.folder_tags_depth = folder_tags_depth
+        self.title_dot_replacement = title_dot_replacement
         self.template_dir = template_dir
         self.dpi = dpi
 
@@ -269,7 +271,7 @@ class ConversionPipeline:
         md_path = self._md_path(item)
         md_path.parent.mkdir(parents=True, exist_ok=True)
 
-        title = item.source_path.stem
+        title = make_title(item.source_path.stem, self.title_dot_replacement)
         source_rel = self._rel(item.source_path).as_posix()
         att_rel = self._attachment_rel_str_always(item)
 
@@ -431,7 +433,7 @@ class ConversionPipeline:
         md_path = self._md_path(item)
 
         md_path.parent.mkdir(parents=True, exist_ok=True)
-        title = item.source_path.stem
+        title = make_title(item.source_path.stem, self.title_dot_replacement)
         source_rel = self._rel(item.source_path).as_posix()
         att_rel = self._attachment_rel_str(item)
 

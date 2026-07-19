@@ -209,6 +209,20 @@ class SetupTab(QWidget):
         folder_tags_row.addStretch()
         tags_layout.addLayout(folder_tags_row)
 
+        # Title dot replacement
+        title_dot_row = QHBoxLayout()
+        self.title_dot_cb = QCheckBox(tr("setup.title_dot_replace", L))
+        self.title_dot_cb.setChecked(False)
+        title_dot_row.addWidget(self.title_dot_cb)
+        self.title_dot_edit = QLineEdit()
+        self.title_dot_edit.setText("_")
+        self.title_dot_edit.setMaxLength(3)
+        self.title_dot_edit.setFixedWidth(40)
+        self.title_dot_edit.setToolTip(tr("setup.title_dot_replace_tooltip", L))
+        title_dot_row.addWidget(self.title_dot_edit)
+        title_dot_row.addStretch()
+        tags_layout.addLayout(title_dot_row)
+
         layout.addWidget(self.tags_group)
 
         # --- AI / LLM ---
@@ -376,6 +390,8 @@ class SetupTab(QWidget):
         self.copy_originals_cb.setText(tr("setup.copy_originals", L))
         self.moc_cb.setText(tr("setup.generate_moc", L))
         self.folder_tags_cb.setText(tr("setup.folder_tags", L))
+        self.title_dot_cb.setText(tr("setup.title_dot_replace", L))
+        self.title_dot_edit.setToolTip(tr("setup.title_dot_replace_tooltip", L))
         self.ai_tags_cb.setText(tr("setup.ai_auto_tags", L))
         self.ai_summary_cb.setText(tr("setup.ai_auto_summary", L))
         self.watch_cb.setText(tr("setup.watch_enabled", L))
@@ -492,6 +508,10 @@ class SetupTab(QWidget):
         self.folder_tags_cb.setChecked(s.value("folder_tags_enabled", "false") == "true")
         self.folder_tags_depth_spin.setValue(int(s.value("folder_tags_depth", "1")))
 
+        # Title dot replacement
+        self.title_dot_cb.setChecked(s.value("title_dot_replace_enabled", "false") == "true")
+        self.title_dot_edit.setText(s.value("title_dot_replace_char", "_"))
+
         # AI settings – use index-based persistence
         ai_preset_idx = int(s.value("ai_preset_index", "0"))
         if 0 <= ai_preset_idx < self.ai_preset_combo.count():
@@ -537,6 +557,10 @@ class SetupTab(QWidget):
         # Folder tags
         s.setValue("folder_tags_enabled", "true" if self.folder_tags_cb.isChecked() else "false")
         s.setValue("folder_tags_depth", str(self.folder_tags_depth_spin.value()))
+
+        # Title dot replacement
+        s.setValue("title_dot_replace_enabled", "true" if self.title_dot_cb.isChecked() else "false")
+        s.setValue("title_dot_replace_char", self.title_dot_edit.text().strip())
 
         # AI settings – use index-based persistence
         s.setValue("ai_preset_index", str(self.ai_preset_combo.currentIndex()))
@@ -620,6 +644,7 @@ class SetupTab(QWidget):
         "ocr_lang", "copy_originals", "drawing_mode", "update_mode",
         "generate_moc", "tags", "custom_attrs_count",
         "folder_tags_enabled", "folder_tags_depth",
+        "title_dot_replace_enabled", "title_dot_replace_char",
         "ai_preset_index", "ai_endpoint", "ai_key", "ai_model",
         "ai_tags", "ai_summary", "ai_max_chars",
         "watch_enabled", "auto_convert_watch",
@@ -786,6 +811,12 @@ class SetupTab(QWidget):
 
     def folder_tags_depth(self) -> int:
         return self.folder_tags_depth_spin.value()
+
+    def title_dot_replacement(self) -> str:
+        """Return the dot-replacement string, or '' if the feature is disabled."""
+        if self.title_dot_cb.isChecked():
+            return self.title_dot_edit.text().strip()
+        return ""
 
     # --- AI settings ---
 

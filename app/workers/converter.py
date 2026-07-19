@@ -38,6 +38,7 @@ class ConverterThread(QThread):
         generate_moc=False,
         folder_tags_enabled=False,
         folder_tags_depth=1,
+        title_dot_replacement="",
         template_dir=None,
     ):
         super().__init__()
@@ -59,6 +60,7 @@ class ConverterThread(QThread):
         self._generate_moc = generate_moc
         self._folder_tags_enabled = folder_tags_enabled
         self._folder_tags_depth = folder_tags_depth
+        self._title_dot_replacement = title_dot_replacement
         self._template_dir = template_dir
 
     def run(self):
@@ -81,6 +83,7 @@ class ConverterThread(QThread):
             generate_moc=self._generate_moc,
             folder_tags_enabled=self._folder_tags_enabled,
             folder_tags_depth=self._folder_tags_depth,
+            title_dot_replacement=self._title_dot_replacement,
             template_dir=self._template_dir,
             on_progress=lambda cur, tot, msg: self.conversion_progress.emit(cur, tot, msg),
             on_log=lambda msg, lvl: self.conversion_log.emit(msg, lvl),

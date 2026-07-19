@@ -3,6 +3,20 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 
+def make_title(stem: str, dot_replacement: str = "") -> str:
+    """Derive a note title from a filename stem (extension already stripped).
+
+    Filenames with multiple dots (e.g. ``specyfikacja.v1.2.draft``) keep their
+    internal dots by default. If ``dot_replacement`` is set, every remaining
+    dot is replaced with it — useful when those dots get misread downstream
+    (e.g. as Obsidian/markdown syntax). Disabled by default so existing vaults
+    are unaffected.
+    """
+    if dot_replacement:
+        return stem.replace(".", dot_replacement)
+    return stem
+
+
 def generate_markdown(
     title: str,
     source_rel: str,

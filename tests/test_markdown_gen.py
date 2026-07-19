@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.utils.markdown_gen import generate_markdown
+from app.utils.markdown_gen import generate_markdown, make_title
 
 
 class TestGenerateMarkdown:
@@ -40,3 +40,20 @@ class TestGenerateMarkdown:
             source_mtime="", source_hash="",
         )
         assert "ocr: false" in md
+
+
+class TestMakeTitle:
+    def test_single_extension_stem_unchanged(self):
+        # Path("raport.pdf").stem already strips the real extension —
+        # the title must not re-add or duplicate it (issue #6).
+        assert make_title("raport") == "raport"
+
+    def test_internal_dots_kept_by_default(self):
+        # Disabled by default — existing vaults/behaviour unaffected (issue #7).
+        assert make_title("specyfikacja.v1.2.draft") == "specyfikacja.v1.2.draft"
+
+    def test_dot_replacement_when_enabled(self):
+        assert make_title("specyfikacja.v1.2.draft", "_") == "specyfikacja_v1_2_draft"
+
+    def test_empty_replacement_disables_feature(self):
+        assert make_title("a.b.c", "") == "a.b.c"

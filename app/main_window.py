@@ -287,6 +287,7 @@ class MainWindow(QMainWindow):
             generate_moc=self.setup_tab.generate_moc(),
             folder_tags_enabled=self.setup_tab.folder_tags_enabled(),
             folder_tags_depth=self.setup_tab.folder_tags_depth(),
+            title_dot_replacement=self.setup_tab.title_dot_replacement(),
             template_dir=self.setup_tab.template_dir(),
         )
         self._converter.conversion_progress.connect(self._on_convert_progress)
@@ -378,6 +379,7 @@ class MainWindow(QMainWindow):
             tesseract_cmd=self.setup_tab.tesseract_cmd(),
             user_tags=self.setup_tab.user_tags(),
             custom_attrs=self.setup_tab.custom_attrs(),
+            title_dot_replacement=self.setup_tab.title_dot_replacement(),
         )
         self._preview_worker.preview_ready.connect(self._on_preview_ready)
         self._preview_worker.preview_error.connect(self._on_preview_error)
@@ -498,6 +500,7 @@ class MainWindow(QMainWindow):
             generate_moc=False,
             folder_tags_enabled=self.setup_tab.folder_tags_enabled(),
             folder_tags_depth=self.setup_tab.folder_tags_depth(),
+            title_dot_replacement=self.setup_tab.title_dot_replacement(),
             template_dir=self.setup_tab.template_dir(),
         )
         self._watch_converter.conversion_progress.connect(self._on_convert_progress)

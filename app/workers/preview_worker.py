@@ -5,7 +5,7 @@ from pathlib import Path
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from app.models.file_item import FileItem, FileType
-from app.utils.markdown_gen import generate_markdown
+from app.utils.markdown_gen import generate_markdown, make_title
 from app.utils.metadata import extract_metadata
 from app.converters.registry import get_converter
 
@@ -25,6 +25,7 @@ class PreviewWorker(QThread):
         tesseract_cmd: str | None,
         user_tags: list[str] | None = None,
         custom_attrs: dict[str, str] | None = None,
+        title_dot_replacement: str = "",
     ):
         super().__init__()
         self.item = item
@@ -34,6 +35,7 @@ class PreviewWorker(QThread):
         self.tesseract_cmd = tesseract_cmd
         self.user_tags = user_tags or []
         self.custom_attrs = custom_attrs or {}
+        self.title_dot_replacement = title_dot_replacement
 
     def run(self):
         try:
@@ -60,7 +62,7 @@ class PreviewWorker(QThread):
             # Generate full markdown with frontmatter
             source_rel = self.item.source_path.relative_to(self.source_dir).as_posix()
             md = generate_markdown(
-                title=self.item.source_path.stem,
+                title=make_title(self.item.source_path.stem, self.title_dot_replacement),
                 source_rel=source_rel,
                 file_type=self.item.file_type.value,
                 pages=pages,

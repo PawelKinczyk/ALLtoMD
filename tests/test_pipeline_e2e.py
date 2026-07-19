@@ -54,6 +54,43 @@ class TestPipelineE2E:
         assert "Skonwertowane" in report
         assert "| 2 |" in report
 
+    def test_multi_dot_filename_title(self, tmp_path):
+        """Issues #6 / #7: extension stripped from title; internal dots kept
+        unless title_dot_replacement is explicitly enabled."""
+        source = tmp_path / "source"
+        source.mkdir()
+        output = tmp_path / "vault"
+
+        (source / "raport.txt").write_text("Content")
+        (source / "specyfikacja.v1.2.draft.txt").write_text("Content")
+
+        items = scan_directory(source)
+
+        pipeline = ConversionPipeline(
+            items=items, source_dir=source, output_dir=output,
+            ocr_lang="pol+eng", copy_originals=False, update_mode="overwrite",
+            tesseract_cmd=None,
+        )
+        pipeline.execute()
+
+        assert 'title: "raport"' in (output / "raport.md").read_text()
+        assert 'title: "specyfikacja.v1.2.draft"' in (
+            output / "specyfikacja.v1.2.draft.md"
+        ).read_text()
+
+        output2 = tmp_path / "vault2"
+        items2 = scan_directory(source)
+        pipeline2 = ConversionPipeline(
+            items=items2, source_dir=source, output_dir=output2,
+            ocr_lang="pol+eng", copy_originals=False, update_mode="overwrite",
+            tesseract_cmd=None, title_dot_replacement="_",
+        )
+        pipeline2.execute()
+
+        assert 'title: "specyfikacja_v1_2_draft"' in (
+            output2 / "specyfikacja.v1.2.draft.md"
+        ).read_text()
+
     def test_changed_only_skips_unchanged(self, tmp_path):
         source = tmp_path / "source"
         source.mkdir()

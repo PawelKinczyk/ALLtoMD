@@ -352,6 +352,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Dodaj tagi ze ścieżki folderów",
         LANG_EN: "Add tags from folder path",
     },
+    "setup.title_dot_replace": {
+        LANG_PL: "Zamień kropki w tytule na:",
+        LANG_EN: "Replace dots in title with:",
+    },
     "setup.ai_auto_tags": {
         LANG_PL: "Auto-generuj tagi",
         LANG_EN: "Auto-generate tags",
@@ -434,6 +438,18 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_EN: (
             "How many folder levels (from the top) to use as tags.\n"
             "E.g. finances/invoices/2024 → depth=2 → tags: finances, invoices"
+        ),
+    },
+    "setup.title_dot_replace_tooltip": {
+        LANG_PL: (
+            "Zamienia kropki w tytule notatki (nie w rozszerzeniu pliku) na\n"
+            "podany znak. Domyślnie wyłączone.\n"
+            "Np. „specyfikacja.v1.2.draft” + „_” → „specyfikacja_v1_2_draft”"
+        ),
+        LANG_EN: (
+            "Replaces dots in the note title (never the file extension) with\n"
+            "the given string. Disabled by default.\n"
+            "E.g. \"specyfikacja.v1.2.draft\" + \"_\" → \"specyfikacja_v1_2_draft\""
         ),
     },
     "setup.ai_max_chars_tooltip": {
