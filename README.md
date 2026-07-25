@@ -1,4 +1,10 @@
+🇬🇧 English | [🇵🇱 Polski](README.pl.md)
+
 # AllTOMd — Document Folder → Obsidian Vault Converter
+
+**Bulk-convert a folder full of PDFs, Office documents, images and more into an
+Obsidian-ready Markdown vault — with OCR, AI tags/summaries, and a headless CLI for
+automation.**
 
 A desktop application (Python 3.14 + PyQt6) for bulk-converting folders of documents into
 Obsidian-flavored Markdown notes, with a pure-Python core that also powers a headless CLI.
@@ -188,6 +194,10 @@ scan/convert/search logic — the CLI is not a reimplementation, it's the same e
 ### AI / LLM
 - Auto-generated tags and summaries via a pluggable AI client
 - Works with OpenAI, Ollama (local), or LM Studio (local)
+- Tag mode: **free** (AI invents its own tags), **restrict** (AI only picks from your
+  user-defined tag list, judged per document), or **extend** (list + AI may add new ones) —
+  each candidate tag is judged true/false against the document's actual content via
+  structured output (JSON Schema), not blindly applied to every note
 - Encrypted local storage of the API key
 
 ### Automation
@@ -314,4 +324,11 @@ pip install -r requirements.txt
 
 ## 📄 License
 
-MIT
+[GNU AGPL-3.0](LICENSE) — Copyright (C) 2026 Paweł Kińczyk.
+
+The project is copyleft-licensed because it bundles two AGPL-3.0-licensed dependencies,
+[PyMuPDF](https://github.com/pymupdf/PyMuPDF) (PDF handling) and
+[ebooklib](https://github.com/aerkalov/ebooklib) (EPUB handling) — mixing permissively-licensed
+code with AGPL dependencies still makes the combined work AGPL. In practice, for a desktop app
+distributed as-is, this mainly means: if you modify and redistribute AllTOMd, your modified
+source must also be made available under AGPL-3.0.

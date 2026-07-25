@@ -1,0 +1,338 @@
+[🇬🇧 English](README.md) | 🇵🇱 Polski
+
+# AllTOMd — Konwerter folderu dokumentów na vault Obsidiana
+
+**Masowa konwersja folderu pełnego PDF-ów, dokumentów Office, obrazów i innych plików do
+notatek Markdown gotowych na vault Obsidiana — z OCR, tagami/podsumowaniami AI oraz CLI do
+automatyzacji.**
+
+Aplikacja desktopowa (Python 3.14 + PyQt6) do masowej konwersji folderów dokumentów na
+notatki Markdown w stylu Obsidiana, z rdzeniem w czystym Pythonie, który napędza też
+bezekranowe (headless) CLI.
+
+---
+
+## 🚀 Szybki start
+
+### Instalacja zależności
+
+```bash
+pip install -r requirements.txt
+```
+
+Do instalacji bezekranowej (tylko CLI, bez GUI — np. serwer albo NAS), użyj lżejszych
+zależności core:
+
+```bash
+pip install -r requirements-core.txt
+```
+
+### Uruchomienie (GUI)
+
+```bash
+python main.py
+```
+
+### Uruchomienie (CLI — bez GUI)
+
+```bash
+python cli.py --source ./dokumenty --output ./vault --ocr-lang pol+eng --moc
+```
+
+### Budowanie exe
+
+```powershell
+.\scripts\download_tesseract.ps1   # pobiera Tesseract OCR do vendor/
+.\scripts\build.ps1                 # PyInstaller → dist/AllTOMd/AllTOMd.exe (+ instalator)
+```
+
+---
+
+## 📄 Obsługiwane formaty
+
+| Format | Rozszerzenia | Metoda |
+|--------|-----------|--------|
+| PDF (tekstowy) | `.pdf` | PyMuPDF — ekstrakcja tekstu |
+| PDF (skan) | `.pdf` | Renderowany do obrazu + Tesseract OCR |
+| Obrazy | `.jpg`, `.png`, `.tiff`, `.bmp`, `.webp` | Tesseract OCR |
+| HEIC | `.heic` | Pillow + Tesseract OCR |
+| Word | `.docx` | python-docx → Markdown |
+| Excel | `.xlsx` | openpyxl → tabela Markdown |
+| PowerPoint | `.pptx` | python-pptx → Markdown |
+| E-mail | `.eml`, `.msg` | stdlib `email` / extract-msg |
+| LibreOffice | `.odt`, `.ods`, `.odp` | LibreOffice headless |
+| EPUB | `.epub` | ebooklib + markdownify |
+| HTML | `.html`, `.htm` | markdownify |
+| RTF | `.rtf` | striprtf |
+| CSV | `.csv` | csv → tabela Markdown |
+| TXT/MD | `.txt`, `.md` | Odczyt bezpośredni |
+| Archiwa | `.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.7z`*, `.rar`* | Zawartość wypisana w notatce referencyjnej (bez rozpakowywania/konwersji) |
+| Stary Office | `.doc`, `.xls`, `.ppt` | Wykrywane i oznaczane — zapisz ponownie jako `.docx`/`.xlsx`/`.pptx`, żeby skonwertować |
+
+\* Wypisanie zawartości `.7z` i `.rar` wymaga opcjonalnych pakietów `py7zr` / `rarfile`.
+
+Każde inne rozszerzenie jest rozpoznawane jako **nieobsługiwane** i pokazywane wyszarzone
+z ikoną ostrzeżenia, zamiast po cichu zawodzić.
+
+### Format wyjściowy
+
+Każdy plik źródłowy staje się plikiem `.md` z frontmatterem YAML. Metadane wyciągnięte
+z dokumentu źródłowego (autor, tytuł, słowa kluczowe, EXIF, …), odciski palca do detekcji
+zmian oraz opcjonalne podsumowanie AI są dołączane, gdy dostępne:
+
+```yaml
+---
+title: "Nazwa dokumentu"
+source: "path/to/file.pdf"
+converted: "2026-07-19"
+ocr: false
+file_type: pdf_text
+pages: 3
+large_format: false
+source_mtime: "2026-07-18T10:22:00+00:00"
+source_hash: "b1946ac9..."
+source_size: 48213
+tags: ["faktura", "2024"]
+metadata:
+  author: "Jane Doe"
+  title: "Faktura Q4"
+custom:
+  project: "AllTOMd"
+summary: |-
+  Krótkie podsumowanie dokumentu wygenerowane przez AI.
+---
+# Nazwa dokumentu
+
+> [!info] Plik oryginalny
+> ![[../_attachments/file.pdf]]
+
+> [!summary] Podsumowanie AI
+> Krótkie podsumowanie dokumentu wygenerowane przez AI.
+
+Treść dokumentu w Markdown, z osadzonymi obrazami umieszczonymi w tekście
+jako linki ![[...]] w miejscu, w którym pierwotnie występowały.
+```
+
+Obrazy osadzone w DOCX/PPTX/PDF są wstawiane **w tekście**, w miejscu, w którym występują
+w dokumencie źródłowym, jako względne linki `![[...]]` Obsidiana, rozwiązywane względem
+lokalizacji samego pliku `.md` (nie korzenia vaultu) — każdy obraz, którego konwerter nie
+mógł umieścić w tekście, i tak trafia na koniec notatki, więc nic nie ginie.
+
+---
+
+## 🧩 Architektura
+
+```
+app/
+├── core/                # Czysty Python — zero PyQt6, współdzielony przez GUI i CLI
+│   ├── scan.py          # Rekurencyjne skanowanie katalogu + klasyfikacja plików (ThreadPoolExecutor)
+│   ├── pipeline.py      # ConversionPipeline — orkiestruje konwersję, OCR, AI, MOC, zapis
+│   └── search.py        # Pełnotekstowe wyszukiwanie w vault (backend grep, czysto-Pythonowy fallback)
+├── models/
+│   └── file_item.py     # FileItem, FileType, DrawingMode
+├── converters/          # Konwertery per format (BaseConverter + registry)
+│   ├── base.py          # BaseConverter, ConvertResult
+│   ├── pdf.py           # PdfConverter
+│   ├── image.py         # ImageConverter, HeicConverter
+│   ├── docx.py          # DocxConverter
+│   ├── xlsx.py          # XlsxConverter
+│   ├── pptx.py          # PptxConverter
+│   ├── text.py          # TextConverter (TXT, MD, CSV, HTML, RTF, EPUB)
+│   ├── email.py         # EmailConverter (.eml, .msg)
+│   ├── odf.py           # LibreOfficeConverter (.odt, .ods, .odp)
+│   └── registry.py      # get_converter(file_type) → BaseConverter
+├── workers/             # Wątki robocze PyQt6 (cienkie wrappery wokół app/core/)
+│   ├── scanner.py       # Wątek skanowania GUI
+│   ├── converter.py     # Wątek konwersji GUI (MAX_WORKERS = CPU - 1)
+│   └── preview_worker.py # Podgląd pojedynczego pliku
+├── tabs/                # Zakładki UI
+│   ├── setup_tab.py     # Konfiguracja konwersji
+│   ├── progress_tab.py  # Postęp, filtrowanie, pasek statystyk, lista plików
+│   ├── preview_tab.py   # Podgląd Markdown
+│   └── search_tab.py    # Wyszukiwanie pełnotekstowe
+├── utils/
+│   ├── markdown_gen.py       # Generowanie Markdown/frontmattera
+│   ├── moc.py                # Map of Content (_index.md)
+│   ├── metadata.py           # Ekstrakcja metadanych źródłowych (PDF/DOCX/PPTX/EXIF)
+│   ├── change_detection.py   # Detekcja zmian (mtime + SHA-256)
+│   ├── hash_utils.py         # Pomocnicze funkcje hashowania plików
+│   ├── pdf_utils.py          # Pomocnicze funkcje tekst/strony PDF
+│   ├── image_utils.py        # Wczytywanie obrazów / detekcja wielkiego formatu
+│   ├── extract_attachments.py # Ekstrakcja osadzonych obrazów (DOCX/PPTX/PDF)
+│   ├── archive_utils.py       # Wypisywanie zawartości archiwów (zip/tar/7z/rar)
+│   ├── llm.py                 # Klient AI (OpenAI/Ollama/LM Studio)
+│   ├── crypto.py               # Szyfrowanie klucza API
+│   ├── templates.py            # System szablonów
+│   └── i18n.py                  # Internacjonalizacja (PL/EN)
+├── main_window.py       # Główne okno GUI
+└── ui/
+    ├── ribbon.py         # Pasek nawigacji (styl Obsidiana)
+    └── theme.py          # Motyw jasny/ciemny (QSS)
+```
+
+`app/core/` nie ma zależności od PyQt6, więc `cli.py` i wątki robocze GUI wywołują tę samą
+logikę skanowania/konwersji/wyszukiwania — CLI to nie reimplementacja, tylko ten sam silnik
+uruchomiony bezekranowo.
+
+---
+
+## ✨ Funkcje
+
+### Konwersja
+- Masowa konwersja całych folderów, z zachowaniem struktury katalogów
+- OCR (pol+eng) dla zeskanowanych PDF-ów i obrazów przez Tesseract
+- Umieszczanie osadzonych obrazów w tekście, w oryginalnej pozycji (DOCX/PPTX/PDF), jako
+  linki `![[...]]` względne wobec vaultu
+- Rysunki wielkoformatowe obsługiwane jako cała strona / tabela boczna / pominięcie
+- Kopiowanie oryginalnych plików źródłowych do `_attachments/`
+- Ekstrakcja metadanych źródłowych (autor, tytuł, słowa kluczowe, EXIF) do frontmattera
+- Tytuły notatek zawsze pochodzą z nazwy pliku z usuniętym prawdziwym rozszerzeniem
+  (`raport.pdf` → `raport`); opcjonalnie, pozostałe kropki w nazwach wielokropkowych
+  (`spec.v1.2.draft.docx`) można zastąpić bezpiecznym znakiem — domyślnie wyłączone
+- Detekcja zmian (mtime + SHA-256), by pomijać niezmienione pliki przy ponownych uruchomieniach
+- Pliki archiwów (`.zip`/`.tar`/`.7z`/`.rar`) wypisywane jako notatki referencyjne; stary
+  `.doc`/`.xls`/`.ppt` wykrywany i oznaczany zamiast po cichu zawodzić
+
+### AI / LLM
+- Automatycznie generowane tagi i podsumowania przez podpinany klient AI
+- Działa z OpenAI, Ollama (lokalnie) lub LM Studio (lokalnie)
+- Tryb tagowania: **swobodny** (AI wymyśla własne tagi), **restrict** (AI wybiera tylko
+  z Twojej zdefiniowanej listy tagów, oceniając każdy per dokument) lub **extend** (lista +
+  AI może dodać nowe) — każdy kandydujący tag jest oceniany true/false względem faktycznej
+  treści dokumentu przez structured output (JSON Schema), a nie ślepo doklejany do każdej notatki
+- Zaszyfrowane lokalne przechowywanie klucza API
+
+### Automatyzacja
+- **CLI** — `python cli.py --source ... --output ...` do cronów / skryptów / serwerów headless
+- **MOC** — automatyczne indeksy folderów `_index.md` z linkami wiki
+- **Raport konwersji** — `_conversion_report.md` zapisywany po każdym uruchomieniu
+
+### UI/UX
+- Pasek nawigacji w stylu Obsidiana z motywem jasnym/ciemnym
+- Podgląd Markdown z podświetlaniem frontmattera
+- Wyszukiwanie pełnotekstowe w skonwertowanym vault
+- Pasek filtrów (tekst + typ pliku) i pasek statystyk na żywo w widoku postępu
+- Przeciąganie i upuszczanie folderów oraz pojedynczych plików
+- Przycisk "Otwórz w Obsidianie"
+- i18n: polski / angielski
+- Eksport/import ustawień (JSON)
+
+---
+
+## ⌨️ CLI
+
+```bash
+python cli.py \
+  --source ./dokumenty \
+  --output ./vault \
+  --ocr-lang pol+eng \
+  --copy-originals \
+  --update-mode changed_only \
+  --tags "wazne, 2024" \
+  --moc \
+  --folder-tags \
+  --folder-tags-depth 2 \
+  --ai-endpoint "http://localhost:11434/v1" \
+  --ai-model "llama3" \
+  --ai-auto-tags \
+  --ai-auto-summary
+```
+
+### Opcje CLI
+
+| Opcja | Domyślnie | Opis |
+|--------|---------|--------------|
+| `--source` | wymagane | Katalog źródłowy (lub pojedynczy plik) |
+| `--output` | wymagane | Katalog wyjściowy vaultu |
+| `--ocr-lang` | `pol+eng` | Język(i) OCR |
+| `--dpi` | `300` | DPI dla renderowania obrazów/PDF |
+| `--copy-originals` | false | Kopiuj pliki źródłowe do `_attachments/` vaultu |
+| `--update-mode` | `overwrite` | `overwrite` / `changed_only` / `skip` |
+| `--quiet` | false | Wycisz komunikaty postępu, tylko błędy |
+| `--tags` | — | Tagi rozdzielone przecinkiem, stosowane do każdego pliku |
+| `--moc` | false | Generuj notatki Map of Content (`_index.md`) |
+| `--folder-tags` | false | Wyprowadzaj tagi z hierarchii folderów |
+| `--folder-tags-depth` | `1` | Ile poziomów folderów użyć do tagów folderowych |
+| `--title-dot-replacement` | — | Zastąp kropki w tytule notatki tym stringiem (np. `_`); rozszerzenie pliku zawsze jest usuwane niezależnie |
+| `--template-dir` | — | Katalog z własnymi szablonami `{{placeholder}}` |
+| `--ai-endpoint` | — | Endpoint API zgodny z OpenAI dla funkcji AI |
+| `--ai-key` | — | Klucz API dla endpointu AI (preferuj zmienną środowiskową `ALLTOMD_AI_KEY`) |
+| `--ai-model` | — | Nazwa modelu dla endpointu AI |
+| `--ai-auto-tags` | false | Automatycznie generuj tagi przez endpoint AI |
+| `--ai-auto-summary` | false | Automatycznie generuj podsumowania przez endpoint AI |
+
+CLI instaluje handler `SIGINT` do bezpiecznego anulowania, loguje do rotowanego pliku
+`alltomd.log` (`ALLTOMD_LOG_DIR`, by zmienić lokalizację) i kończy z kodem `2`, jeśli
+jakikolwiek plik zakończył się błędem, `130` jeśli przerwano, `0` w pozostałych przypadkach.
+
+---
+
+## 🧪 Testy
+
+```bash
+pip install pytest
+pytest
+```
+
+Zestaw testów (`tests/`) obejmuje skanowanie/klasyfikację, pipeline konwersji od początku
+do końca, generowanie Markdown/frontmattera, generowanie MOC, detekcję zmian oraz
+heurystyki podsumowań AI.
+
+---
+
+## 📦 Budowanie exe
+
+### Wymagania
+
+- Windows 10/11 64-bit
+- Python 3.14+
+- [Inno Setup](https://jrsoftware.org/isinfo.php) (opcjonalnie, do instalatora)
+
+### Kroki
+
+```powershell
+# 1. Instalacja zależności
+pip install -r requirements.txt
+
+# 2. Pobranie Tesseract OCR
+.\scripts\download_tesseract.ps1
+
+# 3. Build
+.\scripts\build.ps1
+
+# Wynik:
+# dist\AllTOMd\AllTOMd.exe           — aplikacja (uruchamiana bezpośrednio)
+# installer\AllTOMd-Setup-1.0.0.exe  — instalator (jeśli dostępny jest Inno Setup)
+```
+
+---
+
+## 🔧 Wymagania systemowe
+
+### Uruchomienie ze źródeł
+- Python 3.14+
+- Tesseract OCR 5.x (pol + eng)
+- Zależności z `requirements.txt` (lub `requirements-core.txt` dla użycia tylko-CLI/headless)
+
+### Uruchomienie exe
+- Windows 10/11 64-bit
+- Nic więcej — Tesseract i Python są w paczce
+
+### Opcjonalnie
+- LibreOffice (dla `.odt`/`.ods`/`.odp`)
+- `py7zr` / `rarfile` (do wypisywania zawartości archiwów `.7z` / `.rar`)
+- Klucz API OpenAI lub lokalna instancja Ollama/LM Studio (dla funkcji AI)
+
+---
+
+## 📄 Licencja
+
+[GNU AGPL-3.0](LICENSE) — Copyright (C) 2026 Paweł Kińczyk.
+
+Projekt jest na licencji copyleft, ponieważ korzysta z dwóch zależności na licencji
+AGPL-3.0: [PyMuPDF](https://github.com/pymupdf/PyMuPDF) (obsługa PDF) oraz
+[ebooklib](https://github.com/aerkalov/ebooklib) (obsługa EPUB) — łączenie kodu na
+licencji permisywnej z zależnościami AGPL i tak czyni całość dzieła AGPL. W praktyce, dla
+aplikacji desktopowej dystrybuowanej "as-is", oznacza to głównie: jeśli modyfikujesz i
+redystrybuujesz AllTOMd, Twój zmodyfikowany kod źródłowy też musi być udostępniony na
+licencji AGPL-3.0.
