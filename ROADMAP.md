@@ -74,7 +74,7 @@ a onefile rozpakowuje się do temp przy każdym uruchomieniu. Instalator to nada
 
 | # | Zadanie | Status | Opis |
 |---|---------|--------|------|
-| 3.1 | **Tryb watch (watchdog)** | ✅ | Monitorowanie folderu źródłowego — automatyczna konwersja nowych/zmienionych plików. Opcja w UI + ew. ikona w tray |
+| 3.1 | **Tryb watch (watchdog)** | 🗑️ usunięte | Było zaimplementowane (monitorowanie folderu + auto-konwersja), wycięte przed release v1 — niepotrzebne przy obecnym flow (odpal → konwertuj → zamknij) |
 | 3.2 | **Tryb CLI** | ✅ | `alltomd --source X --output Y [--ocr-lang pol+eng] [--no-gui]` — do automatyzacji (cron, skrypty) |
 | 3.3 | **Eksport/import ustawień** | ✅ | Przycisk "Zapisz konfigurację" → JSON / "Wczytaj konfigurację" ← JSON |
 | 3.4 | **Wyszukiwanie w vaultcie** | ✅ | Proste full-text search w skonwertowanych notatkach (Whoosh lub grep) |

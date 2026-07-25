@@ -34,6 +34,7 @@ class ConverterThread(QThread):
         ai_model="",
         ai_auto_tags=False,
         ai_auto_summary=False,
+        ai_tag_mode="free",
         ai_max_chars=32_000,
         generate_moc=False,
         folder_tags_enabled=False,
@@ -56,6 +57,7 @@ class ConverterThread(QThread):
         self._ai_model = ai_model
         self._ai_auto_tags = ai_auto_tags
         self._ai_auto_summary = ai_auto_summary
+        self._ai_tag_mode = ai_tag_mode
         self._ai_max_chars = ai_max_chars
         self._generate_moc = generate_moc
         self._folder_tags_enabled = folder_tags_enabled
@@ -79,6 +81,7 @@ class ConverterThread(QThread):
             ai_model=self._ai_model,
             ai_auto_tags=self._ai_auto_tags,
             ai_auto_summary=self._ai_auto_summary,
+            ai_tag_mode=self._ai_tag_mode,
             ai_max_chars=self._ai_max_chars,
             generate_moc=self._generate_moc,
             folder_tags_enabled=self._folder_tags_enabled,

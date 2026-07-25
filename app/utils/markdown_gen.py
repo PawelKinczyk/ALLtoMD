@@ -57,8 +57,10 @@ def generate_markdown(
     if source_size:
         fm_lines.append(f"source_size: {source_size}")
 
-    # Tags – Obsidian uses underscores for multi-word tags
-    if tags:
+    # Tags – Obsidian uses underscores for multi-word tags. The field is always
+    # present (even as an empty list) so the note has a place to add tags to
+    # later, regardless of whether any were assigned at conversion time.
+    if tags is not None:
         tag_list = ", ".join(f'"{_escape(_tag_slug(t))}"' for t in tags)
         fm_lines.append(f"tags: [{tag_list}]")
 

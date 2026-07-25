@@ -87,6 +87,11 @@ def main() -> None:
                    help="Auto-generate tags using the AI endpoint")
     p.add_argument("--ai-auto-summary", action="store_true",
                    help="Auto-generate summaries using the AI endpoint")
+    p.add_argument("--ai-tag-mode", default="free",
+                   choices=["free", "restrict", "extend"],
+                   help="How AI uses --tags: free (always applied + AI adds its own), "
+                        "restrict (AI picks only from --tags), "
+                        "extend (AI picks from --tags and may add new ones)")
 
     args = p.parse_args()
 
@@ -189,6 +194,7 @@ def main() -> None:
         ai_model=args.ai_model,
         ai_auto_tags=args.ai_auto_tags,
         ai_auto_summary=args.ai_auto_summary,
+        ai_tag_mode=args.ai_tag_mode,
         generate_moc=args.moc,
         folder_tags_enabled=args.folder_tags,
         folder_tags_depth=args.folder_tags_depth,

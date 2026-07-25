@@ -137,8 +137,7 @@ app/
 ├── workers/             # PyQt6 worker threads (thin wrappers around app/core/)
 │   ├── scanner.py       # GUI scan thread
 │   ├── converter.py     # GUI conversion thread (MAX_WORKERS = CPU - 1)
-│   ├── preview_worker.py # Single-file preview
-│   └── watch_worker.py  # Folder watch mode (watchdog)
+│   └── preview_worker.py # Single-file preview
 ├── tabs/                # UI tabs
 │   ├── setup_tab.py     # Conversion configuration
 │   ├── progress_tab.py  # Progress, filtering, stats bar, file list
@@ -192,7 +191,6 @@ scan/convert/search logic — the CLI is not a reimplementation, it's the same e
 - Encrypted local storage of the API key
 
 ### Automation
-- **Watch mode** — monitors a folder and auto-converts new files as they appear
 - **CLI** — `python cli.py --source ... --output ...` for cron jobs / scripts / headless servers
 - **MOC** — automatic `_index.md` folder indexes with wiki-links
 - **Conversion report** — `_conversion_report.md` written after every run

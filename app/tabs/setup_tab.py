@@ -57,7 +57,6 @@ AI_PRESETS = {
 class SetupTab(QWidget):
     scan_requested = pyqtSignal(Path)
     cancel_scan_requested = pyqtSignal()
-    watch_toggled = pyqtSignal(bool)
 
     def __init__(self):
         super().__init__()
@@ -264,6 +263,18 @@ class SetupTab(QWidget):
         ai_checks.addStretch()
         ai_form.addRow(ai_checks)
 
+        self.ai_tag_mode_combo = QComboBox()
+        self.ai_tag_mode_combo.addItems([
+            tr("setup.ai_tag_mode_free", L),
+            tr("setup.ai_tag_mode_restrict", L),
+            tr("setup.ai_tag_mode_extend", L),
+        ])
+        self.ai_tag_mode_combo.setToolTip(tr("setup.ai_tag_mode_tooltip", L))
+        self.ai_tag_mode_combo.setEnabled(self.ai_tags_cb.isChecked())
+        self.ai_tags_cb.toggled.connect(self.ai_tag_mode_combo.setEnabled)
+        self.ai_tag_mode_label = QLabel(tr("setup.ai_tag_mode_label", L))
+        ai_form.addRow(self.ai_tag_mode_label, self.ai_tag_mode_combo)
+
         # Max context length (characters) – important for local models
         self.ai_max_chars_spin = QSpinBox()
         self.ai_max_chars_spin.setRange(1000, 1_000_000)
@@ -316,18 +327,6 @@ class SetupTab(QWidget):
 
         layout.addLayout(cfg_row)
 
-        # --- Watch mode ---
-        self.watch_group = QGroupBox(tr("setup.watch_mode", L))
-        watch_layout = QVBoxLayout(self.watch_group)
-
-        self.watch_cb = QCheckBox(tr("setup.watch_enabled", L))
-        self.watch_cb.toggled.connect(self._on_watch_toggled)
-        watch_layout.addWidget(self.watch_cb)
-
-        self.auto_convert_cb = QCheckBox(tr("setup.auto_convert", L))
-        watch_layout.addWidget(self.auto_convert_cb)
-
-        layout.addWidget(self.watch_group)
         layout.addStretch()
 
         scroll.setWidget(inner)
@@ -350,7 +349,6 @@ class SetupTab(QWidget):
         self.tags_group.setTitle(tr("setup.tags_attributes", L))
         self.ai_group.setTitle(tr("setup.ai_llm", L))
         self.tess_group.setTitle(tr("setup.tesseract_path", L))
-        self.watch_group.setTitle(tr("setup.watch_mode", L))
 
         # Placeholders
         self.src_edit.setPlaceholderText(tr("setup.src_placeholder", L))
@@ -385,6 +383,7 @@ class SetupTab(QWidget):
         self.ai_key_label.setText(tr("setup.ai_key_label", L))
         self.ai_model_label.setText(tr("setup.ai_model_label", L))
         self.ai_max_chars_label.setText(tr("setup.ai_max_chars_label", L))
+        self.ai_tag_mode_label.setText(tr("setup.ai_tag_mode_label", L))
 
         # Checkboxes
         self.copy_originals_cb.setText(tr("setup.copy_originals", L))
@@ -394,8 +393,6 @@ class SetupTab(QWidget):
         self.title_dot_edit.setToolTip(tr("setup.title_dot_replace_tooltip", L))
         self.ai_tags_cb.setText(tr("setup.ai_auto_tags", L))
         self.ai_summary_cb.setText(tr("setup.ai_auto_summary", L))
-        self.watch_cb.setText(tr("setup.watch_enabled", L))
-        self.auto_convert_cb.setText(tr("setup.auto_convert", L))
 
         # Table headers
         self.attrs_table.setHorizontalHeaderLabels([
@@ -433,9 +430,19 @@ class SetupTab(QWidget):
         self.ai_preset_combo.setCurrentIndex(ai_preset_idx)
         self.ai_preset_combo.currentIndexChanged.connect(self._on_ai_preset_changed)
 
+        tag_mode_idx = self.ai_tag_mode_combo.currentIndex()
+        self.ai_tag_mode_combo.clear()
+        self.ai_tag_mode_combo.addItems([
+            tr("setup.ai_tag_mode_free", L),
+            tr("setup.ai_tag_mode_restrict", L),
+            tr("setup.ai_tag_mode_extend", L),
+        ])
+        self.ai_tag_mode_combo.setCurrentIndex(tag_mode_idx)
+
         # Tooltips
         self.folder_tags_depth_spin.setToolTip(tr("setup.folder_tags_depth_tooltip", L))
         self.ai_max_chars_spin.setToolTip(tr("setup.ai_max_chars_tooltip", L))
+        self.ai_tag_mode_combo.setToolTip(tr("setup.ai_tag_mode_tooltip", L))
 
     # ------------------------------------------------------------------ #
     #  Custom attributes table slots
@@ -522,10 +529,9 @@ class SetupTab(QWidget):
         self.ai_tags_cb.setChecked(s.value("ai_tags", "false") == "true")
         self.ai_summary_cb.setChecked(s.value("ai_summary", "false") == "true")
         self.ai_max_chars_spin.setValue(int(s.value("ai_max_chars", "32000")))
-
-        # Watch mode
-        self.watch_cb.setChecked(s.value("watch_enabled", "false") == "true")
-        self.auto_convert_cb.setChecked(s.value("auto_convert_watch", "false") == "true")
+        ai_tag_mode_idx = int(s.value("ai_tag_mode_index", "0"))
+        if 0 <= ai_tag_mode_idx < self.ai_tag_mode_combo.count():
+            self.ai_tag_mode_combo.setCurrentIndex(ai_tag_mode_idx)
 
     def _save_settings(self):
         s = self._settings
@@ -570,10 +576,7 @@ class SetupTab(QWidget):
         s.setValue("ai_tags", "true" if self.ai_tags_cb.isChecked() else "false")
         s.setValue("ai_summary", "true" if self.ai_summary_cb.isChecked() else "false")
         s.setValue("ai_max_chars", str(self.ai_max_chars_spin.value()))
-
-        # Watch mode
-        s.setValue("watch_enabled", "true" if self.watch_cb.isChecked() else "false")
-        s.setValue("auto_convert_watch", "true" if self.auto_convert_cb.isChecked() else "false")
+        s.setValue("ai_tag_mode_index", str(self.ai_tag_mode_combo.currentIndex()))
 
     # ------------------------------------------------------------------ #
     #  Browsing
@@ -627,15 +630,6 @@ class SetupTab(QWidget):
         self.cancel_scan_btn.setEnabled(False)
 
     # ------------------------------------------------------------------ #
-    #  Watch mode
-    # ------------------------------------------------------------------ #
-
-    def _on_watch_toggled(self, enabled: bool):
-        """Emit watch_toggled signal and persist the setting."""
-        self._settings.setValue("watch_enabled", "true" if enabled else "false")
-        self.watch_toggled.emit(enabled)
-
-    # ------------------------------------------------------------------ #
     #  Settings export / import
     # ------------------------------------------------------------------ #
 
@@ -646,8 +640,7 @@ class SetupTab(QWidget):
         "folder_tags_enabled", "folder_tags_depth",
         "title_dot_replace_enabled", "title_dot_replace_char",
         "ai_preset_index", "ai_endpoint", "ai_key", "ai_model",
-        "ai_tags", "ai_summary", "ai_max_chars",
-        "watch_enabled", "auto_convert_watch",
+        "ai_tags", "ai_summary", "ai_max_chars", "ai_tag_mode_index",
     })
 
     @staticmethod
@@ -841,10 +834,6 @@ class SetupTab(QWidget):
     def ai_max_chars(self) -> int:
         return self.ai_max_chars_spin.value()
 
-    # --- Watch mode ---
-
-    def watch_enabled(self) -> bool:
-        return self.watch_cb.isChecked()
-
-    def auto_convert_enabled(self) -> bool:
-        return self.auto_convert_cb.isChecked()
+    def ai_tag_mode(self) -> str:
+        idx = self.ai_tag_mode_combo.currentIndex()
+        return ["free", "restrict", "extend"][idx]

@@ -48,17 +48,129 @@ class LLMClient:
     #  Public API
     # ------------------------------------------------------------------ #
 
-    def generate_tags(self, content: str, max_tags: int = 7) -> list[str]:
-        """Ask the model to suggest tags for a document.  Returns a list of tag strings."""
+    def generate_tags(
+        self,
+        content: str,
+        max_tags: int = 7,
+        allowed_tags: list[str] | None = None,
+        restrict: bool = False,
+    ) -> list[str]:
+        """Ask the model to suggest tags for a document.  Returns a list of tag strings.
+
+        If ``allowed_tags`` is given, the model judges each one independently as
+        applicable or not (a yes/no schema, not an open-ended pick-a-subset task —
+        small/local models default to echoing most of a list when asked to freely
+        select from it, but hold up much better on a per-item true/false judgment).
+        ``restrict=True`` limits it to exactly ``allowed_tags``; with
+        ``restrict=False`` it may also propose new tags on top of them.
+        """
+        if allowed_tags:
+            return self._generate_tags_from_vocabulary(content, allowed_tags, restrict, max_tags)
+
         prompt = (
             "You are a document tagger. Read the following document and suggest "
             f"{max_tags} or fewer relevant, concise tags that describe its content. "
             "Prefer the document's language (Polish or English). "
-            "Return ONLY a JSON array of strings, e.g. [\"faktura\", \"2024\", \"umowa\"]. "
-            "No explanation, no markdown — just the JSON array."
+            "Return ONLY a JSON object of the form {\"tags\": [...]}, "
+            "e.g. {\"tags\": [\"faktura\", \"2024\", \"umowa\"]}. "
+            "No explanation, no markdown."
         )
-        raw = self._chat(prompt, content, max_tokens=128)
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "document_tags",
+                "strict": True,
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "tags": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "maxItems": max_tags,
+                        },
+                    },
+                    "required": ["tags"],
+                    "additionalProperties": False,
+                },
+            },
+        }
+        try:
+            raw = self._chat(
+                prompt, content, max_tokens=192, temperature=0.1,
+                response_format=response_format,
+            )
+        except RuntimeError:
+            raw = self._chat(prompt, content, max_tokens=192, temperature=0.1)
+
         return self._parse_tag_response(raw)
+
+    def _generate_tags_from_vocabulary(
+        self, content: str, allowed_tags: list[str], restrict: bool, max_tags: int,
+    ) -> list[str]:
+        """Judge each allowed tag independently (true/false), optionally plus
+        new free-form tags. See generate_tags() for why this is a per-item
+        judgment instead of an open pick-a-subset prompt."""
+        tag_list_str = ", ".join(f'"{t}"' for t in allowed_tags)
+        instructions = (
+            "You are a document tagger. For EACH of the following candidate tags, "
+            "judge INDEPENDENTLY whether it genuinely applies to the actual content "
+            "of the document below: true if it clearly applies, false if it doesn't. "
+            "Judge every tag on its own merits based on the document's content — "
+            "most documents only match a few of them, sometimes none at all. "
+            f"Candidate tags: [{tag_list_str}]."
+        )
+
+        properties: dict = {t: {"type": "boolean"} for t in allowed_tags}
+        required = list(allowed_tags)
+
+        if not restrict:
+            instructions += (
+                " You may also propose up to "
+                f"{max_tags} new, relevant tags not in the candidate list, via "
+                "\"new_tags\" — leave it empty if the candidates already cover the "
+                "document well. Prefer the document's own language (e.g. Polish or "
+                "English, whichever the document is written in) for any new tags."
+            )
+            properties["new_tags"] = {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": max_tags,
+            }
+            required.append("new_tags")
+
+        instructions += (
+            " Return ONLY a JSON object with one boolean field per candidate tag"
+            + (", plus \"new_tags\"" if not restrict else "")
+            + ". No explanation, no markdown."
+        )
+
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "tag_judgments",
+                "strict": True,
+                "schema": {
+                    "type": "object",
+                    "properties": properties,
+                    "required": required,
+                    "additionalProperties": False,
+                },
+            },
+        }
+
+        # One boolean field per candidate tag, plus room for new_tags — scale with
+        # vocabulary size so a long "Tagi" list doesn't get its JSON truncated.
+        max_tokens = min(1024, 64 + 12 * len(allowed_tags))
+
+        try:
+            raw = self._chat(
+                instructions, content, max_tokens=max_tokens, temperature=0.1,
+                response_format=response_format,
+            )
+        except RuntimeError:
+            raw = self._chat(instructions, content, max_tokens=max_tokens, temperature=0.1)
+
+        return self._parse_tag_judgments(raw, allowed_tags)
 
     def generate_summary(self, content: str) -> str:
         """Ask the model for a 2-3 sentence summary in the document's language."""
@@ -77,18 +189,29 @@ class LLMClient:
         "Summary: ...")."""
         text = text.strip()
         text = re.sub(r'^#{1,6}\s*(summary|podsumowanie)\s*\n+', '', text, flags=re.IGNORECASE)
-        text = re.sub(r'^(summary|podsumowanie)\s*:\s*', '', text, flags=re.IGNORECASE)
+        text = re.sub(
+            r'^\**\s*(summary|podsumowanie)\s*:?\s*\**\s*:?\s*',
+            '', text, flags=re.IGNORECASE,
+        )
         return text.strip()
 
     # ------------------------------------------------------------------ #
     #  Internal
     # ------------------------------------------------------------------ #
 
-    def _chat(self, system_prompt: str, user_content: str, max_tokens: int = 512) -> str:
+    def _chat(
+        self, system_prompt: str, user_content: str, max_tokens: int = 512,
+        temperature: float = 0.3, response_format: dict | None = None,
+    ) -> str:
         """Send a chat completion request. Returns the assistant's message text.
 
         Serialised via a class-level lock so that local models aren't swamped
         by concurrent requests from multiple converter threads.
+
+        ``response_format`` (OpenAI-style ``{"type": "json_schema", ...}``) asks
+        the backend to grammar-constrain decoding to a schema. Not every
+        OpenAI-compatible server supports it — callers should catch the
+        RuntimeError this raises on rejection and retry without it.
         """
         # Truncate content to respect the configured context window.
         truncated = user_content[:self.max_chars] if self.max_chars > 0 else user_content
@@ -99,9 +222,11 @@ class LLMClient:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": truncated},
             ],
-            "temperature": 0.3,
+            "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if response_format is not None:
+            payload["response_format"] = response_format
 
         data = json.dumps(payload).encode("utf-8")
         headers = {
@@ -137,57 +262,100 @@ class LLMClient:
         return body["choices"][0]["message"]["content"]
 
     @staticmethod
-    def _parse_tag_response(raw: str) -> list[str]:
-        """Try to extract a JSON array from the model's response.
-
-        Handles messy model output: escape characters, markdown fences,
-        truncated JSON, and plain comma-separated fallback.
-        """
+    def _clean_raw(raw: str) -> str:
+        """Strip control/escape chars and markdown code fences some models emit
+        around an otherwise-valid JSON response."""
         if not raw:
-            return []
-
-        # Strip escape characters and control chars that some models emit
+            return ""
         raw = raw.strip()
         raw = re.sub(r'\x1b\[?[0-9;]*[a-zA-Z]', '', raw)   # ANSI escape sequences
         raw = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', raw)  # other control chars
         raw = raw.strip()
-
-        if not raw:
-            return []
-
-        # Sometimes models wrap the JSON in markdown fences
         if raw.startswith("```"):
             lines = raw.splitlines()
             raw = "\n".join(lines[1:]) if len(lines) > 1 else raw
             if raw.endswith("```"):
                 raw = raw[:-3]
+        return raw.strip()
 
-        raw = raw.strip()
+    @classmethod
+    def _parse_tag_judgments(cls, raw: str, allowed_tags: list[str]) -> list[str]:
+        """Parse the {tag1: bool, tag2: bool, ..., new_tags: [...]} response from
+        _generate_tags_from_vocabulary()."""
+        raw = cls._clean_raw(raw)
+        if not raw:
+            return []
+
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                lookup = {t.lower(): t for t in allowed_tags}
+                selected: list[str] = []
+                for key, val in parsed.items():
+                    if key == "new_tags":
+                        if isinstance(val, list):
+                            selected.extend(
+                                v.strip() for v in val
+                                if isinstance(v, str) and v.strip()
+                            )
+                        continue
+                    if val is True and key.lower() in lookup:
+                        selected.append(lookup[key.lower()])
+                return selected
+        except json.JSONDecodeError:
+            pass
+
+        # Malformed/truncated JSON — salvage "tag": true pairs directly.
+        selected = []
+        for m in re.finditer(r'"([^"]+)"\s*:\s*true', raw, flags=re.IGNORECASE):
+            key = m.group(1)
+            if key.lower() == "new_tags":
+                continue
+            match = next((t for t in allowed_tags if t.lower() == key.lower()), None)
+            if match and match not in selected:
+                selected.append(match)
+        if selected:
+            return selected
+
+        # The model ignored the requested structure entirely and answered in
+        # prose — salvage by checking whether it mentioned any allowed tag
+        # literally.
+        return [t for t in allowed_tags if t.lower() in raw.lower()]
+
+    @classmethod
+    def _parse_tag_response(cls, raw: str) -> list[str]:
+        """Try to extract a tag list from the model's response.
+
+        Handles the requested {"tags": [...]} object, a bare JSON array
+        (older prompt shape / non-compliant models), markdown fences,
+        truncated JSON, and plain comma-separated fallback.
+        """
+        raw = cls._clean_raw(raw)
+        if not raw:
+            return []
 
         # Try valid JSON first
         try:
-            tags = json.loads(raw)
-            if isinstance(tags, list):
-                return [t for t in tags if isinstance(t, str) and t.strip()]
-            # If it's a dict/object, it's not a tag list — return empty
-            if isinstance(tags, dict):
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return [t for t in parsed if isinstance(t, str) and t.strip()]
+            if isinstance(parsed, dict):
+                tags = parsed.get("tags")
+                if isinstance(tags, list):
+                    return [t for t in tags if isinstance(t, str) and t.strip()]
                 return []
         except json.JSONDecodeError:
             pass
 
-        # Try to salvage truncated JSON like ["tag1", "tag2", "tag3
-        # by closing it and parsing
-        if raw.startswith("[") and not raw.endswith("]"):
-            salvaged = raw + '"]'
-            try:
-                tags = json.loads(salvaged)
-                if isinstance(tags, list):
-                    return [t for t in tags if isinstance(t, str) and t.strip()]
-            except json.JSONDecodeError:
-                pass
+        # Malformed/truncated JSON (either shape) — salvage every quoted string,
+        # skipping the "tags" key itself.
+        quoted = re.findall(r'"([^"]*)"', raw)
+        quoted = [q.strip() for q in quoted if q.strip() and q.strip().lower() != "tags"]
+        if quoted:
+            return quoted
 
-        # Last resort: split on commas, strip quotes and whitespace
-        parts = raw.strip("[]").split(",")
+        # Last resort: no quotes at all — split on commas
+        parts = raw.strip("[]{}").split(",")
         result = []
         for p in parts:
             p = p.strip().strip('"').strip("'").strip()

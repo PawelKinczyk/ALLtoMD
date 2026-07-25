@@ -42,6 +42,7 @@ class ConversionPipeline:
         ai_model: str = "",
         ai_auto_tags: bool = False,
         ai_auto_summary: bool = False,
+        ai_tag_mode: str = "free",
         ai_max_chars: int = 32_000,
         generate_moc: bool = False,
         folder_tags_enabled: bool = False,
@@ -66,6 +67,7 @@ class ConversionPipeline:
         self.custom_attrs = custom_attrs or {}
         self.ai_auto_tags = ai_auto_tags
         self.ai_auto_summary = ai_auto_summary
+        self.ai_tag_mode = ai_tag_mode  # "free" | "restrict" | "extend"
         self.ai_max_chars = ai_max_chars
         self.generate_moc = generate_moc
         self.folder_tags_enabled = folder_tags_enabled
@@ -371,13 +373,31 @@ class ConversionPipeline:
         ai_tags: list[str] = []
         summary = ""
 
+        # "restrict"/"extend" only make sense if there's a tag list to work from —
+        # otherwise fall back to free tagging.
+        tag_mode = self.ai_tag_mode if self.user_tags else "free"
+        tag_selection_used = False
+
         if self._llm and self._should_use_llm(content):
             if self.ai_auto_tags:
                 try:
-                    ai_tags = self._llm.generate_tags(content)
+                    if tag_mode in ("restrict", "extend"):
+                        ai_tags = self._llm.generate_tags(
+                            content,
+                            allowed_tags=self.user_tags,
+                            restrict=(tag_mode == "restrict"),
+                        )
+                        tag_selection_used = True
+                    else:
+                        ai_tags = self._llm.generate_tags(content)
                     if ai_tags:
                         self.on_log(
                             f"Tagi AI ({item.source_path.name}): {', '.join(ai_tags)}", "info"
+                        )
+                    elif tag_selection_used:
+                        self.on_log(
+                            f"Tagi AI ({item.source_path.name}): model nie wybrał "
+                            "żadnego z podanej listy — notatka bez tagów", "warn"
                         )
                 except Exception as e:
                     self.on_log(f"Błąd generowania tagów: {e}", "warn")
@@ -399,10 +419,15 @@ class ConversionPipeline:
             except Exception:
                 pass
 
-        all_tags = folder_tags + list(self.user_tags)
-        for t in ai_tags:
-            if t.lower() not in {x.lower() for x in all_tags}:
-                all_tags.append(t)
+        if tag_selection_used:
+            # AI chose which tags apply based on content — don't also force-append
+            # the full candidate list.
+            all_tags = folder_tags + list(ai_tags)
+        else:
+            all_tags = folder_tags + list(self.user_tags)
+            for t in ai_tags:
+                if t.lower() not in {x.lower() for x in all_tags}:
+                    all_tags.append(t)
 
         source_mtime = datetime.fromtimestamp(
             item.source_path.stat().st_mtime, tz=timezone.utc

@@ -94,22 +94,6 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Anulowanie konwersji…",
         LANG_EN: "Cancelling conversion…",
     },
-    "status.watch_active": {
-        LANG_PL: "Watch mode aktywny — monitorowanie folderu źródłowego.",
-        LANG_EN: "Watch mode active — monitoring source folder.",
-    },
-    "status.watch_disabled": {
-        LANG_PL: "Watch mode wyłączony.",
-        LANG_EN: "Watch mode disabled.",
-    },
-    "status.watch_detected": {
-        LANG_PL: "Watch mode — wykryto: {0}",
-        LANG_EN: "Watch mode — detected: {0}",
-    },
-    "status.watch_converting": {
-        LANG_PL: "Konwersja (watch): {0}",
-        LANG_EN: "Converting (watch): {0}",
-    },
     "status.tesseract_auto": {
         LANG_PL: "Tesseract {0} – wykryto automatycznie: {1}",
         LANG_EN: "Tesseract {0} – auto-detected: {1}",
@@ -153,18 +137,6 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "dialog.no_files_msg": {
         LANG_PL: "Nie wybrano żadnych plików do konwersji.",
         LANG_EN: "No files selected for conversion.",
-    },
-    "dialog.no_source_dir": {
-        LANG_PL: "Brak folderu źródłowego",
-        LANG_EN: "No source folder",
-    },
-    "dialog.no_source_dir_msg": {
-        LANG_PL: (
-            "Wskaż prawidłowy folder źródłowy przed włączeniem watch mode."
-        ),
-        LANG_EN: (
-            "Specify a valid source folder before enabling watch mode."
-        ),
     },
     "dialog.tesseract_missing": {
         LANG_PL: "Brak Tesseract OCR",
@@ -223,10 +195,6 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "setup.ai_llm": {
         LANG_PL: "AI / LLM (generowanie tagów i podsumowań)",
         LANG_EN: "AI / LLM (tag & summary generation)",
-    },
-    "setup.watch_mode": {
-        LANG_PL: "Watch mode (automatyczne wykrywanie)",
-        LANG_EN: "Watch mode (automatic detection)",
     },
     "setup.tesseract_path": {
         LANG_PL: "Ścieżka do Tesseract OCR (opcjonalnie)",
@@ -364,13 +332,35 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Generuj podsumowanie",
         LANG_EN: "Generate summary",
     },
-    "setup.watch_enabled": {
-        LANG_PL: "Monitoruj folder źródłowy (watch mode)",
-        LANG_EN: "Monitor source folder (watch mode)",
+    "setup.ai_tag_mode_label": {
+        LANG_PL: "Tryb tagowania AI",
+        LANG_EN: "AI tag mode",
     },
-    "setup.auto_convert": {
-        LANG_PL: "Automatycznie konwertuj nowe pliki",
-        LANG_EN: "Auto-convert new files",
+    "setup.ai_tag_mode_free": {
+        LANG_PL: "Swobodny (AI generuje własne tagi)",
+        LANG_EN: "Free (AI generates its own tags)",
+    },
+    "setup.ai_tag_mode_restrict": {
+        LANG_PL: "Tylko z listy \"Tagi\" (bez nowych)",
+        LANG_EN: "Only from the \"Tags\" list (no new ones)",
+    },
+    "setup.ai_tag_mode_extend": {
+        LANG_PL: "Lista \"Tagi\" + AI może dodać nowe",
+        LANG_EN: "\"Tags\" list + AI may add new ones",
+    },
+    "setup.ai_tag_mode_tooltip": {
+        LANG_PL: (
+            "Kontroluje, jak AI wykorzystuje pole \"Tagi\" (zakładka wyżej): "
+            "Swobodny — pole \"Tagi\" dodawane do każdej notatki bez zmian, AI tworzy dodatkowe. "
+            "Tylko z listy — AI wybiera z pola \"Tagi\" te, które pasują do treści dokumentu; nic poza listą. "
+            "Lista + nowe — jak wyżej, ale AI może też dopisać nowe tagi."
+        ),
+        LANG_EN: (
+            "Controls how the AI uses the \"Tags\" field (above): "
+            "Free — the \"Tags\" field is applied to every note as-is, AI adds extra tags. "
+            "Only from list — AI selects the ones from \"Tags\" that fit the document's content; nothing outside the list. "
+            "List + new — same as above, but AI may also add new tags."
+        ),
     },
 
     # -- Table headers -- #
