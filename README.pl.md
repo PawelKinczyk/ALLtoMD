@@ -158,6 +158,7 @@ app/
 │   ├── hash_utils.py         # Pomocnicze funkcje hashowania plików
 │   ├── pdf_utils.py          # Pomocnicze funkcje tekst/strony PDF
 │   ├── image_utils.py        # Wczytywanie obrazów / detekcja wielkiego formatu
+│   ├── ocr_engine.py          # Wykrywanie Tesseract (paczka/PATH/typowe katalogi) + uruchamianie OCR
 │   ├── extract_attachments.py # Ekstrakcja osadzonych obrazów (DOCX/PPTX/PDF)
 │   ├── archive_utils.py       # Wypisywanie zawartości archiwów (zip/tar/7z/rar)
 │   ├── llm.py                 # Klient AI (OpenAI/Ollama/LM Studio)
