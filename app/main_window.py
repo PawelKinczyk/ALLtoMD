@@ -271,6 +271,7 @@ class MainWindow(QMainWindow):
             copy_originals=self.setup_tab.copy_originals(),
             update_mode=self.setup_tab.update_mode(),
             tesseract_cmd=self.setup_tab.tesseract_cmd(),
+            extract_images=self.setup_tab.extract_images(),
             user_tags=self.setup_tab.user_tags(),
             custom_attrs=self.setup_tab.custom_attrs(),
             ai_endpoint=self.setup_tab.ai_endpoint() if self.setup_tab.ai_enabled() else "",

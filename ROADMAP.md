@@ -54,7 +54,7 @@ a onefile rozpakowuje się do temp przy każdym uruchomieniu. Instalator to nada
 |---|---------|--------|------|
 | 2.1 | **Formaty trywialne (zrealizowane)** | ✅ | txt, md, csv, html, rtf, epub, heic — konwersja działa |
 | 2.2 | **Wydobywanie osadzonych obrazków** | ✅ | DOCX/PPTX/PDF → `_attachments/` → `![[...]]` |
-| 2.3 | **Stare Office (.doc/.xls/.ppt) — komunikaty** | ✅ | Detekcja w skanerze, czytelny komunikat "zapisz jako .docx" |
+| 2.3 | **Stare Office (.doc/.xls/.ppt)** | ✅ | `.doc`/`.xls` konwertowane przez LibreOffice headless (ten sam silnik co `.odt`/`.ods`); `.ppt` nadal tylko wykrywany i oznaczany — brak konwertera |
 | 2.4 | **Tryb aktualizacji "tylko zmienione"** | ✅ | mtime/hash we frontmatterze, pomijanie niezmienionych |
 | 2.5 | **MOC (Map of Content)** | ✅ | Automatyczne `_index.md` z wikilinkami per folder |
 | 2.6 | **Presety AI (OpenAI/Ollama/LM Studio)** | ✅ | Wybór endpointu w UI |

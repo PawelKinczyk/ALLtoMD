@@ -10,6 +10,8 @@ class FileType(Enum):
     DOCX = "docx"
     XLSX = "xlsx"
     PPTX = "pptx"
+    DOC = "doc"
+    XLS = "xls"
     TXT = "txt"
     MARKDOWN = "markdown"
     CSV = "csv"

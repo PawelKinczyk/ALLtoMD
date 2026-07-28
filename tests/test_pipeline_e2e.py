@@ -120,3 +120,34 @@ class TestPipelineE2E:
         assert result2["ok"] == 0  # skipped — not re-converted
         assert result2["skipped"] == 1
         assert (output / "file.md").exists()
+
+    def test_extract_images_disabled(self, tmp_path):
+        source = tmp_path / "source"
+        source.mkdir()
+        output = tmp_path / "vault"
+
+        from docx import Document
+        from PIL import Image
+
+        img_path = tmp_path / "pic.png"
+        Image.new("RGB", (10, 10), color="red").save(img_path)
+
+        doc = Document()
+        doc.add_paragraph("Before image")
+        doc.add_picture(str(img_path))
+        doc.add_paragraph("After image")
+        doc.save(str(source / "with_image.docx"))
+
+        items = scan_directory(source)
+        pipeline = ConversionPipeline(
+            items=items, source_dir=source, output_dir=output,
+            ocr_lang="pol+eng", copy_originals=False, update_mode="overwrite",
+            tesseract_cmd=None, extract_images=False,
+        )
+        result = pipeline.execute()
+        assert result["ok"] == 1
+
+        content = (output / "with_image.md").read_text()
+        assert "IMG_IDX" not in content
+        assert "![[" not in content
+        assert not (output / "_attachments").exists()

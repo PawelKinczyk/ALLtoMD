@@ -27,6 +27,7 @@ class ConverterThread(QThread):
         copy_originals,
         update_mode,
         tesseract_cmd,
+        extract_images=True,
         user_tags=None,
         custom_attrs=None,
         ai_endpoint="",
@@ -50,6 +51,7 @@ class ConverterThread(QThread):
         self._copy_originals = copy_originals
         self._update_mode = update_mode
         self._tesseract_cmd = tesseract_cmd
+        self._extract_images = extract_images
         self._user_tags = user_tags or []
         self._custom_attrs = custom_attrs or {}
         self._ai_endpoint = ai_endpoint
@@ -74,6 +76,7 @@ class ConverterThread(QThread):
             copy_originals=self._copy_originals,
             update_mode=self._update_mode,
             tesseract_cmd=self._tesseract_cmd,
+            extract_images=self._extract_images,
             user_tags=self._user_tags,
             custom_attrs=self._custom_attrs,
             ai_endpoint=self._ai_endpoint,

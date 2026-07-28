@@ -60,13 +60,15 @@ python cli.py --source ./documents --output ./vault --ocr-lang pol+eng --moc
 | PowerPoint | `.pptx` | python-pptx → Markdown |
 | E-mail | `.eml`, `.msg` | stdlib `email` / extract-msg |
 | LibreOffice | `.odt`, `.ods`, `.odp` | LibreOffice headless |
+| Word (legacy) | `.doc` | LibreOffice headless (same engine as `.odt`) |
+| Excel (legacy) | `.xls` | LibreOffice headless (same engine as `.ods`) |
 | EPUB | `.epub` | ebooklib + markdownify |
 | HTML | `.html`, `.htm` | markdownify |
 | RTF | `.rtf` | striprtf |
 | CSV | `.csv` | csv → Markdown table |
 | TXT/MD | `.txt`, `.md` | Direct read |
 | Archives | `.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.7z`*, `.rar`* | Contents listed in a reference note (not extracted/converted) |
-| Legacy Office | `.doc`, `.xls`, `.ppt` | Detected and flagged — re-save as `.docx`/`.xlsx`/`.pptx` to convert |
+| Legacy Office (unsupported) | `.ppt` | Detected and flagged — re-save as `.pptx` to convert |
 
 \* `.7z` and `.rar` listing requires the optional `py7zr` / `rarfile` packages.
 
@@ -181,7 +183,7 @@ scan/convert/search logic — the CLI is not a reimplementation, it's the same e
 - Bulk conversion of entire folders, preserving directory structure
 - OCR (pol+eng) for scanned PDFs and images via Tesseract
 - Inline placement of embedded images at their original position (DOCX/PPTX/PDF), as
-  vault-relative `![[...]]` links
+  vault-relative `![[...]]` links — detection and placement can be disabled entirely
 - Large-format drawings handled as full page / side-table / skip
 - Copying original source files into `_attachments/`
 - Source metadata extraction (author, title, keywords, EXIF) into frontmatter
@@ -189,7 +191,7 @@ scan/convert/search logic — the CLI is not a reimplementation, it's the same e
   (`report.pdf` → `report`); optionally, remaining dots in multi-dot filenames
   (`spec.v1.2.draft.docx`) can be replaced with a safe character — disabled by default
 - Change detection (mtime + SHA-256) to skip unchanged files on re-runs
-- Archive files (`.zip`/`.tar`/`.7z`/`.rar`) listed as reference notes; legacy `.doc`/`.xls`/`.ppt`
+- Archive files (`.zip`/`.tar`/`.7z`/`.rar`) listed as reference notes; legacy `.ppt`
   detected and flagged instead of silently failing
 
 ### AI / LLM
@@ -246,6 +248,7 @@ python cli.py \
 | `--ocr-lang` | `pol+eng` | OCR language(s) |
 | `--dpi` | `300` | DPI for image/PDF rendering |
 | `--copy-originals` | false | Copy source files into the vault's `_attachments/` |
+| `--no-extract-images` | — | Disable detection/inline placement of embedded images (DOCX/PPTX/PDF) |
 | `--update-mode` | `overwrite` | `overwrite` / `changed_only` / `skip` |
 | `--quiet` | false | Suppress progress messages, errors only |
 | `--tags` | — | Comma-separated tags applied to every file |
@@ -317,7 +320,7 @@ pip install -r requirements.txt
 - Nothing else — Tesseract and Python are bundled
 
 ### Optional
-- LibreOffice (for `.odt`/`.ods`/`.odp`)
+- LibreOffice (for `.odt`/`.ods`/`.odp`/`.doc`/`.xls`)
 - `py7zr` / `rarfile` (to list contents of `.7z` / `.rar` archives)
 - An OpenAI API key or a local Ollama/LM Studio instance (for AI features)
 

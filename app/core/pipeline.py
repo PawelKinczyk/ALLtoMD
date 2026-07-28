@@ -35,6 +35,7 @@ class ConversionPipeline:
         copy_originals: bool,
         update_mode: str,
         tesseract_cmd: str | None,
+        extract_images: bool = True,
         user_tags: list[str] | None = None,
         custom_attrs: dict[str, str] | None = None,
         ai_endpoint: str = "",
@@ -63,6 +64,7 @@ class ConversionPipeline:
         self.copy_originals = copy_originals
         self.update_mode = update_mode
         self.tesseract_cmd = tesseract_cmd
+        self.extract_images = extract_images
         self.user_tags = user_tags or []
         self.custom_attrs = custom_attrs or {}
         self.ai_auto_tags = ai_auto_tags
@@ -245,7 +247,7 @@ class ConversionPipeline:
 
         result = converter.convert(item)
 
-        embedded = self._extract_embedded(item)
+        embedded = self._extract_embedded(item) if self.extract_images else []
         # Convert paths from att_dir-relative to output_dir-relative
         if embedded:
             att_dir = self._attachments_dir(item)
@@ -475,6 +477,8 @@ class ConversionPipeline:
             body = self._resolve_image_placeholders(
                 body, embedded_images, img_prefix
             )
+        elif not self.extract_images:
+            body = self._strip_image_placeholders(body)
 
         # Adjust attachment link to be relative to the .md file
         if att_rel:
@@ -533,6 +537,14 @@ class ConversionPipeline:
         md_path.write_text(md, encoding="utf-8")
         self.on_log(f"OK  {item.source_path.name}", "info")
         logger.info("Converted: %s", item.source_path)
+
+    @staticmethod
+    def _strip_image_placeholders(body: str) -> str:
+        """Remove [IMG_IDX:N] / [IMG_PAGE_IMG:N] markers when image
+        extraction is disabled — no attachment exists for them to link to."""
+        body = re.sub(r'\[IMG_IDX:\d+\]\n*', '', body)
+        body = re.sub(r'\[IMG_PAGE_IMG:\d+\]\n*', '', body)
+        return re.sub(r'\n{3,}', '\n\n', body)
 
     @staticmethod
     def _resolve_image_placeholders(

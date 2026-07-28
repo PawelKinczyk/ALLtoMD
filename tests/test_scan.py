@@ -62,8 +62,22 @@ class TestClassifyFile:
         assert item is not None
         assert item.file_type == FileType.ODT
 
-    def test_old_doc(self, tmp_path):
+    def test_doc(self, tmp_path):
         f = tmp_path / "old.doc"
+        f.write_text("dummy")
+        item = classify_file(f)
+        assert item is not None
+        assert item.file_type == FileType.DOC
+
+    def test_xls(self, tmp_path):
+        f = tmp_path / "old.xls"
+        f.write_text("dummy")
+        item = classify_file(f)
+        assert item is not None
+        assert item.file_type == FileType.XLS
+
+    def test_old_ppt(self, tmp_path):
+        f = tmp_path / "old.ppt"
         f.write_text("dummy")
         item = classify_file(f)
         assert item is not None

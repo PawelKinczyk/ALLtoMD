@@ -52,6 +52,9 @@ def main() -> None:
     # Behaviour
     p.add_argument("--copy-originals", action="store_true",
                    help="Copy source files into _attachments/")
+    p.add_argument("--no-extract-images", dest="extract_images", action="store_false",
+                   help="Disable detection and inline placement of embedded images "
+                        "from DOCX/PPTX/PDF (enabled by default)")
     p.add_argument("--update-mode", default="overwrite",
                    choices=["overwrite", "changed_only", "skip"],
                    help="How to handle existing .md files (default: overwrite)")
@@ -187,6 +190,7 @@ def main() -> None:
         copy_originals=args.copy_originals,
         update_mode=args.update_mode,
         tesseract_cmd=tesseract_cmd,
+        extract_images=args.extract_images,
         user_tags=user_tags,
         dpi=args.dpi,
         ai_endpoint=args.ai_endpoint,

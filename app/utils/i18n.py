@@ -312,6 +312,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Kopiuj oryginalne pliki do vault",
         LANG_EN: "Copy original files to vault",
     },
+    "setup.extract_images": {
+        LANG_PL: "Wykrywaj i umieszczaj obrazy z dokumentów",
+        LANG_EN: "Detect and place images from documents",
+    },
     "setup.generate_moc": {
         LANG_PL: "Generuj notatkę-indeks (MOC) po konwersji",
         LANG_EN: "Generate index note (MOC) after conversion",
@@ -642,6 +646,14 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "filetype.pptx": {
         LANG_PL: "PPTX",
         LANG_EN: "PPTX",
+    },
+    "filetype.doc": {
+        LANG_PL: "DOC (stary)",
+        LANG_EN: "DOC (legacy)",
+    },
+    "filetype.xls": {
+        LANG_PL: "XLS (stary)",
+        LANG_EN: "XLS (legacy)",
     },
     "filetype.txt": {
         LANG_PL: "TXT",

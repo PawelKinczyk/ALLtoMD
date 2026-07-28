@@ -128,6 +128,10 @@ class SetupTab(QWidget):
         self.copy_originals_cb.setChecked(True)
         opt_form.addRow(self.copy_originals_cb)
 
+        self.extract_images_cb = QCheckBox(tr("setup.extract_images", L))
+        self.extract_images_cb.setChecked(True)
+        opt_form.addRow(self.extract_images_cb)
+
         self.drawing_mode_combo = QComboBox()
         self.drawing_mode_combo.addItems([
             tr("setup.drawing_full", L),
@@ -387,6 +391,7 @@ class SetupTab(QWidget):
 
         # Checkboxes
         self.copy_originals_cb.setText(tr("setup.copy_originals", L))
+        self.extract_images_cb.setText(tr("setup.extract_images", L))
         self.moc_cb.setText(tr("setup.generate_moc", L))
         self.folder_tags_cb.setText(tr("setup.folder_tags", L))
         self.title_dot_cb.setText(tr("setup.title_dot_replace", L))
@@ -493,6 +498,9 @@ class SetupTab(QWidget):
         self.copy_originals_cb.setChecked(
             s.value("copy_originals", "true") == "true"
         )
+        self.extract_images_cb.setChecked(
+            s.value("extract_images", "true") == "true"
+        )
         self.drawing_mode_combo.setCurrentIndex(int(s.value("drawing_mode", "0")))
         self.update_mode_combo.setCurrentIndex(int(s.value("update_mode", "0")))
         self.moc_cb.setChecked(s.value("generate_moc", "true") == "true")
@@ -541,6 +549,7 @@ class SetupTab(QWidget):
         s.setValue("template_dir", self.tmpl_edit.text().strip())
         s.setValue("ocr_lang", self.ocr_lang_combo.currentText())
         s.setValue("copy_originals", "true" if self.copy_originals_cb.isChecked() else "false")
+        s.setValue("extract_images", "true" if self.extract_images_cb.isChecked() else "false")
         s.setValue("drawing_mode", str(self.drawing_mode_combo.currentIndex()))
         s.setValue("update_mode", str(self.update_mode_combo.currentIndex()))
         s.setValue("generate_moc", "true" if self.moc_cb.isChecked() else "false")
@@ -635,7 +644,7 @@ class SetupTab(QWidget):
 
     _KNOWN_SETTINGS_KEYS = frozenset({
         "source_dir", "output_dir", "tesseract_cmd", "template_dir",
-        "ocr_lang", "copy_originals", "drawing_mode", "update_mode",
+        "ocr_lang", "copy_originals", "extract_images", "drawing_mode", "update_mode",
         "generate_moc", "tags", "custom_attrs_count",
         "folder_tags_enabled", "folder_tags_depth",
         "title_dot_replace_enabled", "title_dot_replace_char",
@@ -752,6 +761,9 @@ class SetupTab(QWidget):
 
     def copy_originals(self) -> bool:
         return self.copy_originals_cb.isChecked()
+
+    def extract_images(self) -> bool:
+        return self.extract_images_cb.isChecked()
 
     def drawing_mode_str(self) -> str:
         idx = self.drawing_mode_combo.currentIndex()

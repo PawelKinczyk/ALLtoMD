@@ -40,7 +40,8 @@ app/
 ├── models/file_item.py   # FileItem, FileType, DrawingMode
 ├── converters/           # Per-format converters (BaseConverter + registry)
 │   ├── base.py           # BaseConverter (convert(item) -> ConvertResult), shared OCR/page-join helpers
-│   ├── pdf.py, image.py, docx.py, xlsx.py, pptx.py, text.py, email.py, odf.py
+│   ├── pdf.py, image.py, docx.py, xlsx.py, pptx.py, text.py, email.py
+│   └── odf.py            # LibreOfficeConverter — .odt/.ods/.odp + legacy .doc/.xls (soffice headless)
 │   └── registry.py       # get_converter(file_type) -> BaseConverter, via _REGISTRY dict
 ├── workers/              # PyQt6 worker threads (thin wrappers around app/core/) — GUI only
 │   ├── scanner.py, converter.py (MAX_WORKERS = CPU-1), preview_worker.py
@@ -79,7 +80,11 @@ The GUI (`main_window.py` → `workers/converter.py`) and the CLI (`cli.py`) bot
 - Note titles are always derived from the filename with the real extension stripped
   (`report.pdf` → `report`); dot-replacement in multi-dot filenames is opt-in, never automatic.
 - Embedded images (DOCX/PPTX/PDF) are placed inline at their original position as vault-relative
-  `![[...]]` links resolved from the `.md` file's own location, not the vault root.
+  `![[...]]` links resolved from the `.md` file's own location, not the vault root; this can be
+  disabled entirely via `ConversionPipeline(extract_images=False)` / CLI `--no-extract-images`.
+- Legacy `.doc`/`.xls` reuse the ODF LibreOffice-headless converter as-is (`app/converters/odf.py`)
+  — LibreOffice auto-detects the source format, so no separate converter class was needed. `.ppt`
+  has no converter and is still detected/flagged (`FileType.OLD_DOC`) for manual re-save as `.pptx`.
 - AI tag modes (`free`/`restrict`/`extend`) judge each candidate tag true/false against the
   document's actual content via structured output (JSON Schema) — tags are never blindly applied.
 - License is AGPL-3.0 (not a preference — inherited from bundled AGPL dependencies PyMuPDF and

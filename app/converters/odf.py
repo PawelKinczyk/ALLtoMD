@@ -1,4 +1,4 @@
-"""ODF converter — .odt, .ods, .odp via LibreOffice headless."""
+"""ODF + legacy Office converter — .odt/.ods/.odp/.doc/.xls via LibreOffice headless."""
 
 from __future__ import annotations
 
@@ -12,7 +12,10 @@ from app.converters.base import BaseConverter, ConvertResult
 
 
 class LibreOfficeConverter(BaseConverter):
-    """Convert ODF files (.odt, .ods, .odp) using LibreOffice headless."""
+    """Convert ODF and legacy binary Office files (.odt/.doc, .ods/.xls, .odp)
+    using LibreOffice headless. LibreOffice auto-detects the source format
+    from content, so the legacy binary formats reuse the same export filters
+    as their ODF counterparts."""
 
     TIMEOUT_S = 60
 
@@ -28,25 +31,25 @@ class LibreOfficeConverter(BaseConverter):
             )
 
         ext = item.source_path.suffix.lower()
-        if ext == ".odt":
+        if ext in (".odt", ".doc"):
             return self._convert_odt(item.source_path)
-        elif ext == ".ods":
+        elif ext in (".ods", ".xls"):
             return self._convert_ods(item.source_path)
         elif ext == ".odp":
             return self._convert_odp(item.source_path)
         return ConvertResult(
-            content=f"[Nieobsługiwany format ODF: {ext}]", ocr_used=False, pages=1
+            content=f"[Nieobsługiwany format: {ext}]", ocr_used=False, pages=1
         )
 
     # ------------------------------------------------------------------ #
-    #  .odt
+    #  .odt / .doc — text documents
     # ------------------------------------------------------------------ #
 
     def _convert_odt(self, path: Path) -> ConvertResult:
         return self._soffice_convert(path, "txt:Text", ".txt")
 
     # ------------------------------------------------------------------ #
-    #  .ods
+    #  .ods / .xls — spreadsheets
     # ------------------------------------------------------------------ #
 
     def _convert_ods(self, path: Path) -> ConvertResult:

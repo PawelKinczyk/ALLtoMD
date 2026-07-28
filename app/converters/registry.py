@@ -32,6 +32,8 @@ _REGISTRY: dict[FileType, type[BaseConverter]] = {
     FileType.ODT:      LibreOfficeConverter,
     FileType.ODS:      LibreOfficeConverter,
     FileType.ODP:      LibreOfficeConverter,
+    FileType.DOC:      LibreOfficeConverter,
+    FileType.XLS:      LibreOfficeConverter,
 }
 
 

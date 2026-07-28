@@ -16,6 +16,8 @@ PDF_EXT = ".pdf"
 DOCX_EXT = ".docx"
 XLSX_EXT = ".xlsx"
 PPTX_EXT = ".pptx"
+DOC_EXT = ".doc"
+XLS_EXT = ".xls"
 TEXT_EXTS = {".txt"}
 MARKDOWN_EXTS = {".md", ".markdown"}
 CSV_EXTS = {".csv"}
@@ -24,7 +26,7 @@ RTF_EXTS = {".rtf"}
 EPUB_EXTS = {".epub"}
 EMAIL_EXTS = {".eml", ".msg"}
 ODF_EXTS = {".odt", ".ods", ".odp"}
-OLD_OFFICE_EXTS = {".doc", ".xls", ".ppt"}
+OLD_OFFICE_EXTS = {".ppt"}  # legacy formats with no converter — detected and flagged
 ARCHIVE_EXTS = {".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".tgz", ".tar.gz", ".tar.bz2"}
 
 
@@ -84,6 +86,12 @@ def classify_file(f: Path) -> FileItem | None:
     elif ext == PPTX_EXT:
         return FileItem(source_path=f, file_type=FileType.PPTX, size_bytes=size)
 
+    elif ext == DOC_EXT:
+        return FileItem(source_path=f, file_type=FileType.DOC, size_bytes=size)
+
+    elif ext == XLS_EXT:
+        return FileItem(source_path=f, file_type=FileType.XLS, size_bytes=size)
+
     elif ext in TEXT_EXTS:
         return FileItem(source_path=f, file_type=FileType.TXT, size_bytes=size)
 
@@ -111,8 +119,8 @@ def classify_file(f: Path) -> FileItem | None:
                        size_bytes=size)
 
     elif ext in OLD_OFFICE_EXTS:
-        ext_map = {".doc": ".docx", ".xls": ".xlsx", ".ppt": ".pptx"}
-        new_ext = ext_map.get(ext, ".docx")
+        ext_map = {".ppt": ".pptx"}
+        new_ext = ext_map.get(ext, ".pptx")
         return FileItem(
             source_path=f,
             file_type=FileType.OLD_DOC,

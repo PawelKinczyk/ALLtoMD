@@ -61,13 +61,15 @@ python cli.py --source ./dokumenty --output ./vault --ocr-lang pol+eng --moc
 | PowerPoint | `.pptx` | python-pptx → Markdown |
 | E-mail | `.eml`, `.msg` | stdlib `email` / extract-msg |
 | LibreOffice | `.odt`, `.ods`, `.odp` | LibreOffice headless |
+| Word (stary) | `.doc` | LibreOffice headless (ten sam silnik co `.odt`) |
+| Excel (stary) | `.xls` | LibreOffice headless (ten sam silnik co `.ods`) |
 | EPUB | `.epub` | ebooklib + markdownify |
 | HTML | `.html`, `.htm` | markdownify |
 | RTF | `.rtf` | striprtf |
 | CSV | `.csv` | csv → tabela Markdown |
 | TXT/MD | `.txt`, `.md` | Odczyt bezpośredni |
 | Archiwa | `.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.7z`*, `.rar`* | Zawartość wypisana w notatce referencyjnej (bez rozpakowywania/konwersji) |
-| Stary Office | `.doc`, `.xls`, `.ppt` | Wykrywane i oznaczane — zapisz ponownie jako `.docx`/`.xlsx`/`.pptx`, żeby skonwertować |
+| Stary Office (nieobsługiwany) | `.ppt` | Wykrywane i oznaczane — zapisz ponownie jako `.pptx`, żeby skonwertować |
 
 \* Wypisanie zawartości `.7z` i `.rar` wymaga opcjonalnych pakietów `py7zr` / `rarfile`.
 
@@ -183,7 +185,7 @@ uruchomiony bezekranowo.
 - Masowa konwersja całych folderów, z zachowaniem struktury katalogów
 - OCR (pol+eng) dla zeskanowanych PDF-ów i obrazów przez Tesseract
 - Umieszczanie osadzonych obrazów w tekście, w oryginalnej pozycji (DOCX/PPTX/PDF), jako
-  linki `![[...]]` względne wobec vaultu
+  linki `![[...]]` względne wobec vaultu — wykrywanie i umieszczanie można całkowicie wyłączyć
 - Rysunki wielkoformatowe obsługiwane jako cała strona / tabela boczna / pominięcie
 - Kopiowanie oryginalnych plików źródłowych do `_attachments/`
 - Ekstrakcja metadanych źródłowych (autor, tytuł, słowa kluczowe, EXIF) do frontmattera
@@ -192,7 +194,7 @@ uruchomiony bezekranowo.
   (`spec.v1.2.draft.docx`) można zastąpić bezpiecznym znakiem — domyślnie wyłączone
 - Detekcja zmian (mtime + SHA-256), by pomijać niezmienione pliki przy ponownych uruchomieniach
 - Pliki archiwów (`.zip`/`.tar`/`.7z`/`.rar`) wypisywane jako notatki referencyjne; stary
-  `.doc`/`.xls`/`.ppt` wykrywany i oznaczany zamiast po cichu zawodzić
+  `.ppt` wykrywany i oznaczany zamiast po cichu zawodzić
 
 ### AI / LLM
 - Automatycznie generowane tagi i podsumowania przez podpinany klient AI
@@ -248,6 +250,7 @@ python cli.py \
 | `--ocr-lang` | `pol+eng` | Język(i) OCR |
 | `--dpi` | `300` | DPI dla renderowania obrazów/PDF |
 | `--copy-originals` | false | Kopiuj pliki źródłowe do `_attachments/` vaultu |
+| `--no-extract-images` | — | Wyłącz wykrywanie/umieszczanie osadzonych obrazów (DOCX/PPTX/PDF) |
 | `--update-mode` | `overwrite` | `overwrite` / `changed_only` / `skip` |
 | `--quiet` | false | Wycisz komunikaty postępu, tylko błędy |
 | `--tags` | — | Tagi rozdzielone przecinkiem, stosowane do każdego pliku |
@@ -320,7 +323,7 @@ pip install -r requirements.txt
 - Nic więcej — Tesseract i Python są w paczce
 
 ### Opcjonalnie
-- LibreOffice (dla `.odt`/`.ods`/`.odp`)
+- LibreOffice (dla `.odt`/`.ods`/`.odp`/`.doc`/`.xls`)
 - `py7zr` / `rarfile` (do wypisywania zawartości archiwów `.7z` / `.rar`)
 - Klucz API OpenAI lub lokalna instancja Ollama/LM Studio (dla funkcji AI)
 
