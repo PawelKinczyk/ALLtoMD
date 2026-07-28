@@ -48,6 +48,7 @@ app/
 ├── utils/
 │   ├── markdown_gen.py, moc.py, metadata.py, change_detection.py, hash_utils.py
 │   ├── pdf_utils.py, image_utils.py, extract_attachments.py, archive_utils.py
+│   ├── ocr_engine.py      # Tesseract discovery (bundled/PATH/typical dirs) + OCR execution
 │   ├── llm.py            # AI client (OpenAI/Ollama/LM Studio, OpenAI-compatible endpoint)
 │   ├── crypto.py          # API key encryption (base64 XOR or keyring)
 │   ├── templates.py, i18n.py (PL/EN)

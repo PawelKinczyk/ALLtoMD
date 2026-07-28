@@ -157,6 +157,7 @@ app/
 │   ├── hash_utils.py         # File hashing helpers
 │   ├── pdf_utils.py          # PDF text/page helpers
 │   ├── image_utils.py        # Image loading / large-format detection
+│   ├── ocr_engine.py          # Tesseract discovery (bundled/PATH/typical dirs) + OCR execution
 │   ├── extract_attachments.py # Embedded image extraction (DOCX/PPTX/PDF)
 │   ├── archive_utils.py       # Archive content listing (zip/tar/7z/rar)
 │   ├── llm.py                 # AI client (OpenAI/Ollama/LM Studio)
