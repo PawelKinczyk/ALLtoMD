@@ -89,3 +89,26 @@ The GUI (`main_window.py` → `workers/converter.py`) and the CLI (`cli.py`) bot
   document's actual content via structured output (JSON Schema) — tags are never blindly applied.
 - License is AGPL-3.0 (not a preference — inherited from bundled AGPL dependencies PyMuPDF and
   ebooklib), so any modified/redistributed fork must also be AGPL-3.0.
+- `ROADMAP.md` (Polish) tracks completed/planned phases — good for understanding what exists and
+  what was deliberately deferred or cut.
+
+### Environment variables
+
+| Variable | Purpose |
+|----------|---------|
+| `ALLTOMD_AI_KEY` | API key for AI features (preferred over `--ai-key` CLI flag) |
+| `ALLTOMD_LOG_DIR` | Directory for `alltomd.log` (defaults to cwd) |
+
+### CLI exit codes and logging
+
+The CLI logs to a rotating `alltomd.log` (2 MB × 5 backups, `ALLTOMD_LOG_DIR` to relocate) and
+exits with:
+
+| Code | Meaning |
+|------|---------|
+| `0` | Success |
+| `2` | One or more files errored during conversion |
+| `130` | Interrupted by SIGINT (Ctrl+C) |
+
+A `SIGINT` handler sets a cancellation flag checked by `ConversionPipeline.execute()` via
+`is_cancelled` — GUI close-event uses the same mechanism.
