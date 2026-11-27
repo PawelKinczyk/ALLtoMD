@@ -219,6 +219,7 @@ class ProgressTab(QWidget):
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tree.setRootIsDecorated(False)
         self.tree.itemDoubleClicked.connect(self._on_item_double_clicked)
+        self.tree.itemChanged.connect(self._on_item_changed)
         self.tree.file_dropped.connect(self.file_dropped.emit)
         header = self.tree.header()
         header.setStretchLastSection(True)
@@ -654,6 +655,10 @@ class ProgressTab(QWidget):
                     current = item.checkState(self.COL_CHECK) == Qt.CheckState.Checked
                     item.setCheckState(self.COL_CHECK, Qt.CheckState.Unchecked if current else Qt.CheckState.Checked)
         self._update_stats()
+
+    def _on_item_changed(self, item: QTreeWidgetItem, column: int):
+        if column == self.COL_CHECK:
+            self._update_stats()
 
     def _on_item_double_clicked(self, item: QTreeWidgetItem, column: int):
         file_item = item.data(0, Qt.ItemDataRole.UserRole)
