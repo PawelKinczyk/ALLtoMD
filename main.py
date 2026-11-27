@@ -56,6 +56,11 @@ def apply_dark_theme(app: QApplication):
 
 
 def main():
+    # Required for ProcessPoolExecutor workers (Office XML conversion) under
+    # PyInstaller/frozen builds and Windows spawn semantics.
+    from app.core.xml_workers import freeze_support
+    freeze_support()
+
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 

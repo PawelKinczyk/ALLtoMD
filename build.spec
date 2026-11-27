@@ -23,6 +23,11 @@ hiddenimports = [
     'email.mime',
     'app.utils.i18n',
     'app.utils.archive_utils',
+    'app.core.xml_workers',   # ProcessPoolExecutor target (imported lazily)
+    'app.converters.registry',  # re-imported inside process-pool children
+    'multiprocessing',
+    'multiprocessing.spawn',
+    'concurrent.futures.process',
     'PyQt6.QtSvg',
     # Optional – won't fail if missing:
     # 'extract_msg',  # may not be installed

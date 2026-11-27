@@ -249,6 +249,10 @@ python cli.py \
 | `--dpi` | `300` | DPI for image/PDF rendering |
 | `--copy-originals` | false | Copy source files into the vault's `_attachments/` |
 | `--no-extract-images` | — | Disable detection/inline placement of embedded images (DOCX/PPTX/PDF) |
+| `--no-inline-images` | — | Extract embedded images but collect them in a trailing "Embedded images" section instead of inline |
+| `--ocr-max-side` | `4000` | Downscale images/tiles so the longest side is at most this many pixels before OCR (0 = no limit) |
+| `--ocr-psm` | `0` | Tesseract page-segmentation mode (`--psm`); 0 = Tesseract default |
+| `--process-pool-xml` | false | Convert DOCX/XLSX/PPTX in a process pool instead of threads (bypasses the GIL for large files) |
 | `--update-mode` | `overwrite` | `overwrite` / `changed_only` / `skip` |
 | `--quiet` | false | Suppress progress messages, errors only |
 | `--tags` | — | Comma-separated tags applied to every file |

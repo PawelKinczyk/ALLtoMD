@@ -36,6 +36,10 @@ class ConversionPipeline:
         update_mode: str,
         tesseract_cmd: str | None,
         extract_images: bool = True,
+        embed_images_inline: bool = True,
+        process_pool_xml: bool = False,
+        ocr_max_side: int = 4000,
+        ocr_psm: int = 0,
         user_tags: list[str] | None = None,
         custom_attrs: dict[str, str] | None = None,
         ai_endpoint: str = "",
@@ -65,6 +69,10 @@ class ConversionPipeline:
         self.update_mode = update_mode
         self.tesseract_cmd = tesseract_cmd
         self.extract_images = extract_images
+        self.embed_images_inline = embed_images_inline
+        self.process_pool_xml = process_pool_xml
+        self.ocr_max_side = ocr_max_side
+        self.ocr_psm = ocr_psm
         self.user_tags = user_tags or []
         self.custom_attrs = custom_attrs or {}
         self.ai_auto_tags = ai_auto_tags
@@ -121,6 +129,8 @@ class ConversionPipeline:
             ocr_lang=self.ocr_lang,
             tesseract_cmd=self.tesseract_cmd,
             dpi=self.dpi,
+            ocr_max_side=self.ocr_max_side,
+            ocr_psm=self.ocr_psm,
         )
 
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
@@ -168,6 +178,15 @@ class ConversionPipeline:
             self._write_conversion_report(start_time=self._conversion_start_time or 0)
         except Exception as e:
             self.on_log(f"Błąd generowania raportu: {e}", "warn")
+
+        # Release the process pool once this run is done — it holds OS
+        # processes that should not outlive the conversion.
+        if self.process_pool_xml:
+            try:
+                from app.core.xml_workers import shutdown_pool
+                shutdown_pool()
+            except Exception:
+                pass
 
         return {
             "ok": ok_count,
@@ -245,7 +264,7 @@ class ConversionPipeline:
             )
             return "unsupported"
 
-        result = converter.convert(item)
+        result = self._run_converter(item, converter, converter_kwargs)
 
         embedded = self._extract_embedded(item) if self.extract_images else []
         # Convert paths from att_dir-relative to output_dir-relative
@@ -261,6 +280,35 @@ class ConversionPipeline:
             self._copy_original(item)
 
         return "converted"
+
+    def _run_converter(self, item: FileItem, converter, converter_kwargs: dict):
+        """Run the converter, offloading XML-heavy work to a process pool when enabled.
+
+        DOCX/XLSX/PPTX parsing is pure Python and holds the GIL, so threads do
+        not scale it. ``process_pool_xml=True`` dispatches those (above a size
+        floor) to ``ProcessPoolExecutor``; everything else runs inline in the
+        calling thread. Falls back to in-thread conversion if the pool fails.
+        """
+        if self.process_pool_xml and self._should_use_process_pool(item):
+            try:
+                from app.core.xml_workers import get_pool, convert_in_subprocess
+                future = get_pool().submit(
+                    convert_in_subprocess, item, converter_kwargs
+                )
+                return future.result()
+            except Exception as e:
+                logger.warning(
+                    "Process-pool conversion failed for %s (%s) — retrying in-thread",
+                    item.source_path, e,
+                )
+        return converter.convert(item)
+
+    @staticmethod
+    def _should_use_process_pool(item: FileItem) -> bool:
+        from app.core.xml_workers import XML_FILE_TYPES, MIN_PROCESS_BYTES
+        if item.file_type not in XML_FILE_TYPES:
+            return False
+        return (item.size_bytes or 0) >= MIN_PROCESS_BYTES
 
     def _create_reference_note(self, item: FileItem) -> str:
         """Create a reference note for unsupported binary files (DWG, RVT, etc.).
@@ -473,11 +521,16 @@ class ConversionPipeline:
         body = content.strip() if content.strip() else "*Brak treści tekstowej.*"
 
         # Replace inline image placeholders with actual ![[...]] links
-        if embedded_images:
+        if embedded_images and self.embed_images_inline:
             body = self._resolve_image_placeholders(
                 body, embedded_images, img_prefix
             )
-        elif not self.extract_images:
+        elif embedded_images:
+            # Images extracted but inline placement disabled — drop the
+            # markers and collect every image in a trailing section instead.
+            body = self._strip_image_placeholders(body)
+            body = self._append_images_section(body, embedded_images, img_prefix)
+        else:
             body = self._strip_image_placeholders(body)
 
         # Adjust attachment link to be relative to the .md file
@@ -547,6 +600,21 @@ class ConversionPipeline:
         return re.sub(r'\n{3,}', '\n\n', body)
 
     @staticmethod
+    def _append_images_section(
+        body: str, embedded_images: list[str], img_prefix: str
+    ) -> str:
+        """Append every embedded image as a trailing "Osadzone obrazy" section.
+
+        Used when ``embed_images_inline`` is disabled — images are still
+        extracted to ``_attachments/`` but kept out of the original text flow.
+        """
+        image_links = "\n\n".join(
+            f"![[{img_prefix}{img}]]" for img in embedded_images
+        )
+        body += f"\n\n## Osadzone obrazy\n\n{image_links}"
+        return body
+
+    @staticmethod
     def _resolve_image_placeholders(
         body: str, embedded_images: list[str], img_prefix: str
     ) -> str:
@@ -602,10 +670,9 @@ class ConversionPipeline:
             remaining = list(embedded_images)
 
         if remaining:
-            image_links = "\n\n".join(
-                f"![[{img_prefix}{img}]]" for img in remaining
+            body = ConversionPipeline._append_images_section(
+                body, remaining, img_prefix
             )
-            body += f"\n\n## Osadzone obrazy\n\n{image_links}"
 
         return body
 

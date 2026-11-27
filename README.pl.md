@@ -251,6 +251,10 @@ python cli.py \
 | `--dpi` | `300` | DPI dla renderowania obrazów/PDF |
 | `--copy-originals` | false | Kopiuj pliki źródłowe do `_attachments/` vaultu |
 | `--no-extract-images` | — | Wyłącz wykrywanie/umieszczanie osadzonych obrazów (DOCX/PPTX/PDF) |
+| `--no-inline-images` | — | Wyciągaj osadzone obrazy, ale zbierz je wszystkie w sekcji "Osadzone obrazy" na końcu notatki zamiast inline |
+| `--ocr-max-side` | `4000` | Zmniejszaj obrazy tak, by najdłuższy bok miał maks. tyle pikseli przed OCR (0 = bez limitu) |
+| `--ocr-psm` | `0` | Tryb segmentacji strony Tesseract (`--psm`); 0 = domyślny Tesseract |
+| `--process-pool-xml` | false | Konwertuj DOCX/XLSX/PPTX w puli procesów zamiast w wątkach (omija GIL dla dużych plików) |
 | `--update-mode` | `overwrite` | `overwrite` / `changed_only` / `skip` |
 | `--quiet` | false | Wycisz komunikaty postępu, tylko błędy |
 | `--tags` | — | Tagi rozdzielone przecinkiem, stosowane do każdego pliku |

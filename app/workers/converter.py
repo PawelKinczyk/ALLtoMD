@@ -28,6 +28,10 @@ class ConverterThread(QThread):
         update_mode,
         tesseract_cmd,
         extract_images=True,
+        embed_images_inline=True,
+        process_pool_xml=False,
+        ocr_max_side=4000,
+        ocr_psm=0,
         user_tags=None,
         custom_attrs=None,
         ai_endpoint="",
@@ -52,6 +56,10 @@ class ConverterThread(QThread):
         self._update_mode = update_mode
         self._tesseract_cmd = tesseract_cmd
         self._extract_images = extract_images
+        self._embed_images_inline = embed_images_inline
+        self._process_pool_xml = process_pool_xml
+        self._ocr_max_side = ocr_max_side
+        self._ocr_psm = ocr_psm
         self._user_tags = user_tags or []
         self._custom_attrs = custom_attrs or {}
         self._ai_endpoint = ai_endpoint
@@ -77,6 +85,10 @@ class ConverterThread(QThread):
             update_mode=self._update_mode,
             tesseract_cmd=self._tesseract_cmd,
             extract_images=self._extract_images,
+            embed_images_inline=self._embed_images_inline,
+            process_pool_xml=self._process_pool_xml,
+            ocr_max_side=self._ocr_max_side,
+            ocr_psm=self._ocr_psm,
             user_tags=self._user_tags,
             custom_attrs=self._custom_attrs,
             ai_endpoint=self._ai_endpoint,

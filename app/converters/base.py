@@ -31,10 +31,14 @@ class BaseConverter(abc.ABC):
         ocr_lang: str = "pol+eng",
         tesseract_cmd: str | None = None,
         dpi: int = 300,
+        ocr_max_side: int = 0,
+        ocr_psm: int = 0,
     ):
         self.ocr_lang = ocr_lang
         self.tesseract_cmd = tesseract_cmd
         self.dpi = dpi
+        self.ocr_max_side = ocr_max_side
+        self.ocr_psm = ocr_psm
 
     # ------------------------------------------------------------------ #
     #  Public API
@@ -51,7 +55,13 @@ class BaseConverter(abc.ABC):
 
     def _ocr(self, img: Image.Image) -> str:
         """Run Tesseract OCR on a PIL image."""
-        return ocr_image(img, self.ocr_lang, self.tesseract_cmd)
+        return ocr_image(
+            img,
+            self.ocr_lang,
+            self.tesseract_cmd,
+            psm=self.ocr_psm or None,
+            max_side=self.ocr_max_side or None,
+        )
 
     @staticmethod
     def _join_pages(page_sections: list[tuple[int, str]]) -> str:

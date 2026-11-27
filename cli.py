@@ -32,6 +32,11 @@ signal.signal(signal.SIGINT, _handle_sigint)
 
 
 def main() -> None:
+    # ProcessPoolExecutor workers (Office XML conversion) need this on
+    # Windows "spawn" and frozen builds.
+    from app.core.xml_workers import freeze_support
+    freeze_support()
+
     p = argparse.ArgumentParser(
         prog="alltomd",
         description="Convert documents to an Obsidian vault",
@@ -48,6 +53,11 @@ def main() -> None:
                    help="OCR language(s) (default: pol+eng)")
     p.add_argument("--dpi", type=int, default=300,
                    help="DPI for image/pdf rendering (default: 300)")
+    p.add_argument("--ocr-max-side", type=int, default=4000,
+                   help="Downscale images/tiles so the longest side is at most "
+                        "this many pixels before OCR (0 = no limit, default: 4000)")
+    p.add_argument("--ocr-psm", type=int, default=0,
+                   help="Tesseract page-segmentation mode (--psm); 0 = Tesseract default")
 
     # Behaviour
     p.add_argument("--copy-originals", action="store_true",
@@ -55,6 +65,13 @@ def main() -> None:
     p.add_argument("--no-extract-images", dest="extract_images", action="store_false",
                    help="Disable detection and inline placement of embedded images "
                         "from DOCX/PPTX/PDF (enabled by default)")
+    p.add_argument("--no-inline-images", dest="embed_images_inline", action="store_false",
+                   help="Extract embedded images but collect them in a trailing "
+                        "'Osadzone obrazy' section instead of placing them inline "
+                        "at their original position (enabled by default)")
+    p.add_argument("--process-pool-xml", dest="process_pool_xml", action="store_true",
+                   help="Convert DOCX/XLSX/PPTX in a process pool instead of threads "
+                        "(bypasses the GIL for large files)")
     p.add_argument("--update-mode", default="overwrite",
                    choices=["overwrite", "changed_only", "skip"],
                    help="How to handle existing .md files (default: overwrite)")
@@ -191,6 +208,10 @@ def main() -> None:
         update_mode=args.update_mode,
         tesseract_cmd=tesseract_cmd,
         extract_images=args.extract_images,
+        embed_images_inline=args.embed_images_inline,
+        process_pool_xml=args.process_pool_xml,
+        ocr_max_side=args.ocr_max_side,
+        ocr_psm=args.ocr_psm,
         user_tags=user_tags,
         dpi=args.dpi,
         ai_endpoint=args.ai_endpoint,

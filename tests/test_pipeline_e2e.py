@@ -151,3 +151,39 @@ class TestPipelineE2E:
         assert "IMG_IDX" not in content
         assert "![[" not in content
         assert not (output / "_attachments").exists()
+
+    def test_images_not_inline_section_at_end(self, tmp_path):
+        """embed_images_inline=False: images still extracted, but all collected
+        in a trailing "Osadzone obrazy" section instead of inline."""
+        source = tmp_path / "source"
+        source.mkdir()
+        output = tmp_path / "vault"
+
+        from docx import Document
+        from PIL import Image
+
+        img_path = tmp_path / "pic.png"
+        Image.new("RGB", (10, 10), color="blue").save(img_path)
+
+        doc = Document()
+        doc.add_paragraph("Before image")
+        doc.add_picture(str(img_path))
+        doc.add_paragraph("After image")
+        doc.save(str(source / "with_image.docx"))
+
+        items = scan_directory(source)
+        pipeline = ConversionPipeline(
+            items=items, source_dir=source, output_dir=output,
+            ocr_lang="pol+eng", copy_originals=False, update_mode="overwrite",
+            tesseract_cmd=None, extract_images=True, embed_images_inline=False,
+        )
+        result = pipeline.execute()
+        assert result["ok"] == 1
+
+        content = (output / "with_image.md").read_text()
+        assert "IMG_IDX" not in content
+        assert "## Osadzone obrazy" in content
+        # Image exists on disk
+        assert (output / "_attachments").exists()
+        # Section appears after the body text
+        assert content.index("After image") < content.index("## Osadzone obrazy")

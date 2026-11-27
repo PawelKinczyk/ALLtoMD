@@ -34,8 +34,9 @@ No lint/format config is checked into the repo.
 ```
 app/
 ├── core/                # Pure-Python core — zero PyQt6, shared by GUI and CLI
-│   ├── scan.py          # Recursive directory scan + file classification (ThreadPoolExecutor)
+│   ├── scan.py          # Recursive directory scan + file classification (ThreadPoolExecutor, MAX_SCAN_WORKERS)
 │   ├── pipeline.py      # ConversionPipeline — orchestrates conversion, OCR, AI, MOC, writing
+│   ├── xml_workers.py   # ProcessPoolExecutor for GIL-bound DOCX/XLSX/PPTX parsing (opt-in)
 │   └── search.py        # Full-text vault search (grep backend, pure-Python fallback)
 ├── models/file_item.py   # FileItem, FileType, DrawingMode
 ├── converters/           # Per-format converters (BaseConverter + registry)
@@ -80,13 +81,21 @@ The GUI (`main_window.py` → `workers/converter.py`) and the CLI (`cli.py`) bot
 - Note titles are always derived from the filename with the real extension stripped
   (`report.pdf` → `report`); dot-replacement in multi-dot filenames is opt-in, never automatic.
 - Embedded images (DOCX/PPTX/PDF) are placed inline at their original position as vault-relative
-  `![[...]]` links resolved from the `.md` file's own location, not the vault root; this can be
-  disabled entirely via `ConversionPipeline(extract_images=False)` / CLI `--no-extract-images`.
+  `![[...]]` links resolved from the `.md` file's own location, not the vault root. This can be
+  disabled entirely via `ConversionPipeline(extract_images=False)` / CLI `--no-extract-images`;
+  or, when images should still be extracted but not kept in the text flow,
+  `ConversionPipeline(embed_images_inline=False)` / CLI `--no-inline-images` collects them all
+  in a trailing `## Osadzone obrazy` section instead.
 - Legacy `.doc`/`.xls` reuse the ODF LibreOffice-headless converter as-is (`app/converters/odf.py`)
   — LibreOffice auto-detects the source format, so no separate converter class was needed. `.ppt`
   has no converter and is still detected/flagged (`FileType.OLD_DOC`) for manual re-save as `.pptx`.
 - AI tag modes (`free`/`restrict`/`extend`) judge each candidate tag true/false against the
   document's actual content via structured output (JSON Schema) — tags are never blindly applied.
+- Performance knobs (issue #10): `file_sha256` is memoised per `(path, mtime, size)`; change
+  detection short-circuits on size mismatch without reading the file; `scan.py` uses
+  `MAX_SCAN_WORKERS` (CPU-1, min 4); OCR downscales to `ocr_max_side` (default 4000 px) and
+  honours `ocr_psm`; `process_pool_xml=True` / CLI `--process-pool-xml` routes DOCX/XLSX/PPTX
+  above `MIN_PROCESS_BYTES` (256 KB) to `ProcessPoolExecutor` in `core/xml_workers.py`.
 - License is AGPL-3.0 (not a preference — inherited from bundled AGPL dependencies PyMuPDF and
   ebooklib), so any modified/redistributed fork must also be AGPL-3.0.
 - `ROADMAP.md` (Polish) tracks completed/planned phases — good for understanding what exists and

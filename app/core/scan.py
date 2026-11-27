@@ -1,5 +1,6 @@
 """File scanner — pure Python (zero PyQt6). Recursively classifies files in a directory."""
 
+import os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
@@ -9,6 +10,10 @@ from app.utils.pdf_utils import (
     extract_text_from_pdf, has_text_layer, is_large_format_pdf, page_count
 )
 from app.utils.image_utils import open_image, is_large_format_image
+
+# Same policy as ConversionPipeline.MAX_WORKERS — classification opens PDFs
+# and images, so more cores help. Leave one core for the UI thread.
+MAX_SCAN_WORKERS = max(4, (os.cpu_count() or 4) - 1)
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp", ".webp"}
 HEIC_EXTS = {".heic"}
@@ -162,7 +167,7 @@ def scan_directory(
 
     items: list[FileItem] = []
 
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=MAX_SCAN_WORKERS) as executor:
         futures = {executor.submit(classify_file, f): f for f in files}
         completed = 0
 

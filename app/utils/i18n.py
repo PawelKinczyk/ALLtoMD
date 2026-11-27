@@ -316,6 +316,55 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "Wykrywaj i umieszczaj obrazy z dokumentów",
         LANG_EN: "Detect and place images from documents",
     },
+    "setup.embed_images_inline": {
+        LANG_PL: "Obrazy w miejscu oryginalnym (inline)",
+        LANG_EN: "Images at original position (inline)",
+    },
+    "setup.embed_images_inline_tooltip": {
+        LANG_PL: (
+            "Zaznaczone: obrazy trafiają w to samo miejsce w tekście, gdzie były "
+            "w oryginale. Odznaczone: obrazy nadal są wyciągane do _attachments/, "
+            "ale wszystkie trafiają do sekcji \"Osadzone obrazy\" na końcu notatki."
+        ),
+        LANG_EN: (
+            "Checked: images are placed inline at the same spot they occupied "
+            "in the original. Unchecked: images are still extracted to "
+            "_attachments/, but all of them go into an \"Embedded images\" "
+            "section at the end of the note."
+        ),
+    },
+    "setup.ocr_max_side_label": {
+        LANG_PL: "Maks. bok obrazu przed OCR (px):",
+        LANG_EN: "Max OCR image side (px):",
+    },
+    "setup.ocr_max_side_tooltip": {
+        LANG_PL: (
+            "Obrazy większe niż ta wartość są zmniejszane przed OCR. Tesseract "
+            "nie zyskuje dokładności powyżej ~300 DPI, a duże skany tylko "
+            "spowalniają. 0 = bez limitu."
+        ),
+        LANG_EN: (
+            "Images larger than this are downscaled before OCR. Tesseract gains "
+            "no accuracy above ~300 DPI, and oversized scans only slow things "
+            "down. 0 = no limit."
+        ),
+    },
+    "setup.process_pool_xml": {
+        LANG_PL: "Konwertuj Office w puli procesów (szybciej na wielu rdzeniach)",
+        LANG_EN: "Convert Office files in a process pool (faster on many cores)",
+    },
+    "setup.process_pool_xml_tooltip": {
+        LANG_PL: (
+            "DOCX/XLSX/PPTX parsowane są w czystym Pythonie, więc wątki nie "
+            "skalują ich przez rdzenie (GIL). Pula procesów omija to ograniczenie "
+            "dla większych plików. Wymaga więcej pamięci i startuje wolniej."
+        ),
+        LANG_EN: (
+            "DOCX/XLSX/PPTX are parsed in pure Python, so threads cannot scale "
+            "them across cores (GIL). A process pool bypasses that for larger "
+            "files. Uses more memory and starts slower."
+        ),
+    },
     "setup.generate_moc": {
         LANG_PL: "Generuj notatkę-indeks (MOC) po konwersji",
         LANG_EN: "Generate index note (MOC) after conversion",

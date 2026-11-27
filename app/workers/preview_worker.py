@@ -7,7 +7,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from app.models.file_item import FileItem, FileType
 from app.utils.markdown_gen import generate_markdown, make_title
 from app.utils.metadata import extract_metadata
-from app.converters.registry import get_converter
+from app.converters.registry import get_converter, _REGISTRY
 
 
 class PreviewWorker(QThread):
@@ -39,15 +39,22 @@ class PreviewWorker(QThread):
 
     def run(self):
         try:
-            # Use same converter classes as full conversion, but with lower DPI
-            converter = get_converter(
-                self.item.file_type,
+            # Use same converter classes as full conversion, but with lower DPI.
+            # max_pages/max_sheets are preview-only limits — pass them only to
+            # the converters that actually accept them (BaseConverter does not).
+            kwargs = dict(
                 ocr_lang=self.ocr_lang,
                 tesseract_cmd=self.tesseract_cmd,
                 dpi=200,
                 max_pages=5,
                 max_sheets=3,
             )
+            converter_cls = _REGISTRY.get(self.item.file_type)
+            if converter_cls is not None:
+                import inspect
+                accepted = inspect.signature(converter_cls.__init__).parameters
+                kwargs = {k: v for k, v in kwargs.items() if k in accepted}
+            converter = get_converter(self.item.file_type, **kwargs)
 
             if converter is None:
                 content = "*Brak podglądu dla tego typu pliku.*"

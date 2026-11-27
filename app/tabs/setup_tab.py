@@ -132,6 +132,12 @@ class SetupTab(QWidget):
         self.extract_images_cb.setChecked(True)
         opt_form.addRow(self.extract_images_cb)
 
+        self.embed_inline_cb = QCheckBox(tr("setup.embed_images_inline", L))
+        self.embed_inline_cb.setChecked(True)
+        self.embed_inline_cb.setToolTip(tr("setup.embed_images_inline_tooltip", L))
+        opt_form.addRow(self.embed_inline_cb)
+        self.extract_images_cb.toggled.connect(self.embed_inline_cb.setEnabled)
+
         self.drawing_mode_combo = QComboBox()
         self.drawing_mode_combo.addItems([
             tr("setup.drawing_full", L),
@@ -149,6 +155,19 @@ class SetupTab(QWidget):
         ])
         self.update_mode_label = QLabel(tr("setup.update_mode_label", L))
         opt_form.addRow(self.update_mode_label, self.update_mode_combo)
+
+        self.ocr_max_side_spin = QSpinBox()
+        self.ocr_max_side_spin.setRange(0, 20000)
+        self.ocr_max_side_spin.setSingleStep(500)
+        self.ocr_max_side_spin.setValue(4000)
+        self.ocr_max_side_spin.setToolTip(tr("setup.ocr_max_side_tooltip", L))
+        self.ocr_max_side_label = QLabel(tr("setup.ocr_max_side_label", L))
+        opt_form.addRow(self.ocr_max_side_label, self.ocr_max_side_spin)
+
+        self.process_pool_cb = QCheckBox(tr("setup.process_pool_xml", L))
+        self.process_pool_cb.setChecked(False)
+        self.process_pool_cb.setToolTip(tr("setup.process_pool_xml_tooltip", L))
+        opt_form.addRow(self.process_pool_cb)
 
         self.moc_cb = QCheckBox(tr("setup.generate_moc", L))
         self.moc_cb.setChecked(True)
@@ -392,6 +411,12 @@ class SetupTab(QWidget):
         # Checkboxes
         self.copy_originals_cb.setText(tr("setup.copy_originals", L))
         self.extract_images_cb.setText(tr("setup.extract_images", L))
+        self.embed_inline_cb.setText(tr("setup.embed_images_inline", L))
+        self.embed_inline_cb.setToolTip(tr("setup.embed_images_inline_tooltip", L))
+        self.ocr_max_side_label.setText(tr("setup.ocr_max_side_label", L))
+        self.ocr_max_side_spin.setToolTip(tr("setup.ocr_max_side_tooltip", L))
+        self.process_pool_cb.setText(tr("setup.process_pool_xml", L))
+        self.process_pool_cb.setToolTip(tr("setup.process_pool_xml_tooltip", L))
         self.moc_cb.setText(tr("setup.generate_moc", L))
         self.folder_tags_cb.setText(tr("setup.folder_tags", L))
         self.title_dot_cb.setText(tr("setup.title_dot_replace", L))
@@ -501,8 +526,14 @@ class SetupTab(QWidget):
         self.extract_images_cb.setChecked(
             s.value("extract_images", "true") == "true"
         )
+        self.embed_inline_cb.setChecked(
+            s.value("embed_images_inline", "true") == "true"
+        )
+        self.embed_inline_cb.setEnabled(self.extract_images_cb.isChecked())
         self.drawing_mode_combo.setCurrentIndex(int(s.value("drawing_mode", "0")))
         self.update_mode_combo.setCurrentIndex(int(s.value("update_mode", "0")))
+        self.ocr_max_side_spin.setValue(int(s.value("ocr_max_side", "4000")))
+        self.process_pool_cb.setChecked(s.value("process_pool_xml", "false") == "true")
         self.moc_cb.setChecked(s.value("generate_moc", "true") == "true")
 
         # Tags & custom attributes
@@ -550,8 +581,11 @@ class SetupTab(QWidget):
         s.setValue("ocr_lang", self.ocr_lang_combo.currentText())
         s.setValue("copy_originals", "true" if self.copy_originals_cb.isChecked() else "false")
         s.setValue("extract_images", "true" if self.extract_images_cb.isChecked() else "false")
+        s.setValue("embed_images_inline", "true" if self.embed_inline_cb.isChecked() else "false")
         s.setValue("drawing_mode", str(self.drawing_mode_combo.currentIndex()))
         s.setValue("update_mode", str(self.update_mode_combo.currentIndex()))
+        s.setValue("ocr_max_side", str(self.ocr_max_side_spin.value()))
+        s.setValue("process_pool_xml", "true" if self.process_pool_cb.isChecked() else "false")
         s.setValue("generate_moc", "true" if self.moc_cb.isChecked() else "false")
 
         # Tags & custom attributes
@@ -644,7 +678,8 @@ class SetupTab(QWidget):
 
     _KNOWN_SETTINGS_KEYS = frozenset({
         "source_dir", "output_dir", "tesseract_cmd", "template_dir",
-        "ocr_lang", "copy_originals", "extract_images", "drawing_mode", "update_mode",
+        "ocr_lang", "copy_originals", "extract_images", "embed_images_inline",
+        "drawing_mode", "update_mode", "ocr_max_side", "process_pool_xml",
         "generate_moc", "tags", "custom_attrs_count",
         "folder_tags_enabled", "folder_tags_depth",
         "title_dot_replace_enabled", "title_dot_replace_char",
@@ -764,6 +799,15 @@ class SetupTab(QWidget):
 
     def extract_images(self) -> bool:
         return self.extract_images_cb.isChecked()
+
+    def embed_images_inline(self) -> bool:
+        return self.embed_inline_cb.isChecked()
+
+    def ocr_max_side(self) -> int:
+        return self.ocr_max_side_spin.value()
+
+    def process_pool_xml(self) -> bool:
+        return self.process_pool_cb.isChecked()
 
     def drawing_mode_str(self) -> str:
         idx = self.drawing_mode_combo.currentIndex()
