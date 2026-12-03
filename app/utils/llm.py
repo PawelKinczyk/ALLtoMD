@@ -13,6 +13,81 @@ import urllib.error
 from pathlib import Path
 
 
+# Service presets shared by the GUI (setup tab combo) and the CLI (--ai-preset).
+AI_PRESETS: dict[str, dict[str, str]] = {
+    "openai":   {"endpoint": "https://api.openai.com/v1", "model": "gpt-4o"},
+    "ollama":   {"endpoint": "http://localhost:11434/v1", "model": "llama3"},
+    "lmstudio": {"endpoint": "http://localhost:1234/v1", "model": "local-model"},
+    "custom":   {"endpoint": "", "model": ""},
+}
+
+# Local servers probed by --ai-preset auto, in priority order.
+LOCAL_PRESETS = ("ollama", "lmstudio")
+
+# Substrings that mark a model as non-chat (embeddings, rerankers, speech…).
+_NON_CHAT_MARKERS = ("embed", "rerank", "whisper", "tts", "clip", "bge-", "nomic")
+
+
+def _models_url(endpoint: str) -> str:
+    base = endpoint.rstrip("/")
+    if base.endswith("/chat/completions"):
+        base = base[: -len("/chat/completions")]
+    if not base.endswith("/v1"):
+        base += "/v1"
+    return base + "/models"
+
+
+def list_models(endpoint: str, api_key: str = "", timeout_s: float = 2.0) -> list[str]:
+    """Return model ids served by an OpenAI-compatible endpoint (GET /v1/models).
+
+    Raises RuntimeError when the server is unreachable or answers with an error,
+    so callers can tell "no server" apart from "server with no models".
+    """
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    req = urllib.request.Request(_models_url(endpoint), headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code}: {e.reason}")
+    except Exception as e:  # URLError, timeout, bad JSON
+        raise RuntimeError(f"unreachable: {getattr(e, 'reason', e)}")
+    return [m.get("id", "") for m in body.get("data", []) if m.get("id")]
+
+
+def pick_chat_model(models: list[str], preferred: str = "") -> str:
+    """Choose a model: *preferred* if served, else the first chat-capable one."""
+    if preferred and preferred in models:
+        return preferred
+    chat = [m for m in models if not any(x in m.lower() for x in _NON_CHAT_MARKERS)]
+    return (chat or models or [""])[0]
+
+
+def detect_local_llm(
+    preferred_model: str = "", timeout_s: float = 1.5,
+    presets: tuple[str, ...] = LOCAL_PRESETS,
+) -> dict | None:
+    """Probe local OpenAI-compatible servers (Ollama, LM Studio).
+
+    Returns ``{"preset", "endpoint", "model", "models"}`` for the first server
+    that answers with at least one model, or None when nothing is running.
+    """
+    for name in presets:
+        endpoint = AI_PRESETS[name]["endpoint"]
+        try:
+            models = list_models(endpoint, timeout_s=timeout_s)
+        except RuntimeError:
+            continue
+        if models:
+            return {
+                "preset": name,
+                "endpoint": endpoint,
+                "model": pick_chat_model(models, preferred_model),
+                "models": models,
+            }
+    return None
+
+
 class LLMClient:
     """Talks to any OpenAI-compatible /chat/completions endpoint.
 

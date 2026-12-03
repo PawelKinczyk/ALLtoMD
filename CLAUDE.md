@@ -17,7 +17,9 @@ pip install -r requirements.txt          # full install (GUI + core)
 pip install -r requirements-core.txt     # headless/CLI-only install (no PyQt6/PyInstaller)
 
 python main.py                                                    # run GUI
-python cli.py --source ./documents --output ./vault --ocr-lang pol+eng --moc   # run CLI
+python cli.py ./documents --output ./vault --ocr-lang pol+eng --moc   # run CLI (files/folders/globs)
+pip install -e .                          # installs the `alltomd` console command (pyproject.toml)
+alltomd --check --json                    # OCR languages / LibreOffice / local LLM status
 
 pytest                    # run full test suite (tests/)
 pytest tests/test_scan.py                       # single test file
@@ -37,6 +39,9 @@ app/
 │   ├── scan.py          # Recursive directory scan + file classification (ThreadPoolExecutor, MAX_SCAN_WORKERS)
 │   ├── pipeline.py      # ConversionPipeline — orchestrates conversion, OCR, AI, MOC, writing
 │   ├── xml_workers.py   # ProcessPoolExecutor for GIL-bound DOCX/XLSX/PPTX parsing (opt-in)
+│   ├── batch.py         # Multi-input collection: files+dirs+globs → FileItems + common base dir, include/exclude/ext filters
+│   ├── settings.py      # Read GUI settings without PyQt6 (registry/QSettings or exported JSON) → CLI options
+│   ├── capabilities.py  # --check: Tesseract + languages, LibreOffice, local LLM servers, formats
 │   └── search.py        # Full-text vault search (grep backend, pure-Python fallback)
 ├── models/file_item.py   # FileItem, FileType, DrawingMode
 ├── converters/           # Per-format converters (BaseConverter + registry)
@@ -98,6 +103,18 @@ The GUI (`main_window.py` → `workers/converter.py`) and the CLI (`cli.py`) bot
   above `MIN_PROCESS_BYTES` (256 KB) to `ProcessPoolExecutor` in `core/xml_workers.py`.
 - License is AGPL-3.0 (not a preference — inherited from bundled AGPL dependencies PyMuPDF and
   ebooklib), so any modified/redistributed fork must also be AGPL-3.0.
+- CLI ↔ GUI parity: every SetupTab option has a CLI flag; option layering in `cli.py` is
+  defaults < `--app-settings` < `--config` < explicit flags (parser defaults are all `None` so
+  "not given" is detectable). When adding a GUI option, also map its QSettings key in
+  `app/core/settings.py` and add the flag + `DEFAULTS` entry in `cli.py`.
+- AI backend for the CLI is resolved in `cli.resolve_ai`: `--ai-preset auto` (default) probes
+  local Ollama/LM Studio via `GET /v1/models` (`app/utils/llm.detect_local_llm`) and *skips* AI
+  (conversion still succeeds) when nothing answers. `AI_PRESETS` lives in `app/utils/llm.py`
+  and is shared with the GUI.
+- `ConversionPipeline.execute()` returns `files` (per-item status/output/ocr/tags/errors) in
+  addition to the counts — the CLI's `--json` report is built from it.
+- `.claude/skills/alltomd/` is an Agent Skill (SKILL.md + reference.md) for Claude Code / Codex; keep
+  it in sync with CLI flags.
 - `ROADMAP.md` (Polish) tracks completed/planned phases — good for understanding what exists and
   what was deliberately deferred or cut.
 
@@ -106,7 +123,7 @@ The GUI (`main_window.py` → `workers/converter.py`) and the CLI (`cli.py`) bot
 | Variable | Purpose |
 |----------|---------|
 | `ALLTOMD_AI_KEY` | API key for AI features (preferred over `--ai-key` CLI flag) |
-| `ALLTOMD_LOG_DIR` | Directory for `alltomd.log` (defaults to cwd) |
+| `ALLTOMD_LOG_DIR` | Directory for `alltomd.log` (defaults to `%LOCALAPPDATA%\AllTOMd\logs`, `~/.local/state/alltomd` elsewhere — never cwd) |
 
 ### CLI exit codes and logging
 
@@ -116,7 +133,9 @@ exits with:
 | Code | Meaning |
 |------|---------|
 | `0` | Success |
+| `1` | Invalid arguments / input paths (with `--json`: `{"status": "error"}` on stdout) |
 | `2` | One or more files errored during conversion |
+| `3` | `--ai-required` but no AI backend reachable |
 | `130` | Interrupted by SIGINT (Ctrl+C) |
 
 A `SIGINT` handler sets a cancellation flag checked by `ConversionPipeline.execute()` via

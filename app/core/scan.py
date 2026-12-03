@@ -147,6 +147,7 @@ def scan_directory(
     on_progress: Callable[[str], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
     exclude: set[Path] | None = None,
+    file_filter: Callable[[Path], bool] | None = None,
 ) -> list[FileItem]:
     """Recursively scan a directory and classify all files.
 
@@ -155,6 +156,9 @@ def scan_directory(
         on_progress: Optional callback(str) for progress updates.
         is_cancelled: Optional callback() -> bool for cancellation checks.
         exclude: Optional set of directories to skip (e.g. output_dir).
+        file_filter: Optional predicate(path) -> bool; files for which it
+            returns False are dropped *before* classification (which opens
+            PDFs/images), so filtering is cheap.
 
     Returns:
         Sorted list of classified FileItems.
@@ -163,6 +167,8 @@ def scan_directory(
     if exclude:
         all_files = [f for f in all_files if not set(f.parents) & exclude]
     files = [f for f in all_files if f.is_file()]
+    if file_filter:
+        files = [f for f in files if file_filter(f)]
     total = len(files)
 
     items: list[FileItem] = []

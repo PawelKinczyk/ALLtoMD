@@ -93,6 +93,9 @@ class ConversionPipeline:
 
         self._conversion_start_time: float | None = None
         self._error_items: list[tuple[str, str]] = []  # (filename, error)
+        # Per-file details filled in by worker threads (dict assignment is
+        # atomic under the GIL) — exposed as result["files"] for the CLI.
+        self._details: dict[Path, dict] = {}
 
         # Create LLM client once — it's stateless and thread-safe
         self._llm = None
@@ -113,12 +116,16 @@ class ConversionPipeline:
         """Run the conversion pipeline.
 
         Returns:
-            dict with keys: ok (int), skipped (int), errors (list[(name, err)])
+            dict with keys: ok (int), skipped (int), errors (list[(name, err)]),
+            files (list[dict] — one entry per processed item: source, output,
+            status, file_type, ocr_used, pages, images, tags, summary, error)
         """
         import time
 
         self._conversion_start_time = time.time()
         self._error_items = []
+        self._details = {}
+        file_results: list[dict] = []
 
         total = len(self.items)
         completed = 0
@@ -146,6 +153,7 @@ class ConversionPipeline:
 
                 item = futures[future]
                 completed += 1
+                error = ""
                 try:
                     status = future.result()
                     if status == "converted":
@@ -158,10 +166,14 @@ class ConversionPipeline:
                         skipped_count += 1
                     # "unsupported" — neither ok nor skipped
                 except Exception as e:
+                    status = "error"
+                    error = str(e)
                     item.error = str(e)
                     self._error_items.append((item.source_path.name, str(e)))
                     self.on_log(f"BŁĄD {item.source_path.name}: {e}", "error")
                     logger.error("Conversion error: %s — %s", item.source_path, e)
+
+                file_results.append(self._file_result(item, status, error))
 
                 self.on_progress(completed, total, item.source_path.name)
 
@@ -188,10 +200,31 @@ class ConversionPipeline:
             except Exception:
                 pass
 
+        file_results.sort(key=lambda r: r["source"])
         return {
             "ok": ok_count,
             "skipped": skipped_count,
             "errors": self._error_items,
+            "files": file_results,
+        }
+
+    def _file_result(self, item: FileItem, status: str, error: str = "") -> dict:
+        """Build the machine-readable per-file entry for ``result["files"]``."""
+        details = self._details.get(item.source_path, {})
+        md_path = self._md_path(item)
+        written = status in ("converted", "reference")
+        return {
+            "source": str(item.source_path),
+            "output": str(md_path) if written or md_path.exists() else None,
+            "status": details.get("status", status),
+            "file_type": item.file_type.value,
+            "ocr_used": details.get("ocr_used", False),
+            "pages": details.get("pages"),
+            "images": details.get("images", 0),
+            "tags": details.get("tags", []),
+            "summary": details.get("summary", ""),
+            "ai_errors": details.get("ai_errors", []),
+            "error": error or details.get("error", ""),
         }
 
     # ------------------------------------------------------------------ #
@@ -246,15 +279,20 @@ class ConversionPipeline:
                 f"POMINIĘTO {item.source_path.name}: {item.error}", "warn"
             )
             self._error_items.append((item.source_path.name, item.error))
+            self._details[item.source_path] = {
+                "status": "unsupported_legacy", "error": item.error,
+            }
             return "skipped"
 
         # --- Skip checks (before any conversion work — N-06 fix) ---
         md_path = self._md_path(item)
         if self.update_mode == "skip" and md_path.exists():
             self.on_log(f"POMINIĘTO {item.source_path.name}", "warn")
+            self._details[item.source_path] = {"status": "skipped_exists"}
             return "skipped"
         if self.update_mode == "changed_only" and not self._has_changed(item):
             self.on_log(f"POMINIĘTO (bez zmian) {item.source_path.name}", "info")
+            self._details[item.source_path] = {"status": "unchanged"}
             return "skipped"
 
         converter = get_converter(item.file_type, **converter_kwargs)
@@ -262,6 +300,7 @@ class ConversionPipeline:
             self.on_log(
                 f"POMINIĘTO {item.source_path.name}: brak konwertera", "warn"
             )
+            self._details[item.source_path] = {"status": "unsupported"}
             return "unsupported"
 
         result = self._run_converter(item, converter, converter_kwargs)
@@ -422,6 +461,7 @@ class ConversionPipeline:
 
         ai_tags: list[str] = []
         summary = ""
+        ai_errors: list[str] = []
 
         # "restrict"/"extend" only make sense if there's a tag list to work from —
         # otherwise fall back to free tagging.
@@ -450,6 +490,7 @@ class ConversionPipeline:
                             "żadnego z podanej listy — notatka bez tagów", "warn"
                         )
                 except Exception as e:
+                    ai_errors.append(f"tags: {e}")
                     self.on_log(f"Błąd generowania tagów: {e}", "warn")
                     logger.warning("Tag generation error: %s", e)
 
@@ -457,6 +498,7 @@ class ConversionPipeline:
                 try:
                     summary = self._llm.generate_summary(content)
                 except Exception as e:
+                    ai_errors.append(f"summary: {e}")
                     self.on_log(f"Błąd generowania podsumowania: {e}", "warn")
                     logger.warning("Summary generation error: %s", e)
 
@@ -484,6 +526,15 @@ class ConversionPipeline:
         ).isoformat()
         source_hash = file_sha256(item.source_path)
         source_size = item.source_path.stat().st_size
+
+        self._details[item.source_path] = {
+            "ocr_used": ocr_used,
+            "pages": pages,
+            "images": len(embedded_images or []),
+            "tags": all_tags,
+            "summary": summary,
+            "ai_errors": ai_errors,
+        }
 
         self._write_md(
             item, content, ocr_used=ocr_used, pages=pages,

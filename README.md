@@ -35,7 +35,8 @@ python main.py
 ### Run (CLI — no GUI)
 
 ```bash
-python cli.py --source ./documents --output ./vault --ocr-lang pol+eng --moc
+python cli.py ./documents --output ./vault --ocr-lang pol+eng --moc
+# or, after `pipx install .`:  alltomd ./documents --output ./vault --json
 ```
 
 ### Build the exe
@@ -204,7 +205,7 @@ scan/convert/search logic — the CLI is not a reimplementation, it's the same e
 - Encrypted local storage of the API key
 
 ### Automation
-- **CLI** — `python cli.py --source ... --output ...` for cron jobs / scripts / headless servers
+- **CLI** — `alltomd PATH... --output ...` for cron jobs / scripts / headless servers / AI agents
 - **MOC** — automatic `_index.md` folder indexes with wiki-links
 - **Conversion report** — `_conversion_report.md` written after every run
 
@@ -222,54 +223,61 @@ scan/convert/search logic — the CLI is not a reimplementation, it's the same e
 
 ## ⌨️ CLI
 
+Install the `alltomd` command (headless engine, no PyQt6) — or run `python cli.py` from the
+repo with the same arguments:
+
 ```bash
-python cli.py \
-  --source ./documents \
-  --output ./vault \
-  --ocr-lang pol+eng \
-  --copy-originals \
-  --update-mode changed_only \
-  --tags "important, 2024" \
-  --moc \
-  --folder-tags \
-  --folder-tags-depth 2 \
-  --ai-endpoint "http://localhost:11434/v1" \
-  --ai-model "llama3" \
-  --ai-auto-tags \
-  --ai-auto-summary
+pipx install .            # or: pip install .
 ```
 
-### CLI options
+Any mix of files, folders and (quoted) glob patterns, converted in one batch:
 
-| Option | Default | Description |
-|--------|---------|--------------|
-| `--source` | required | Source directory (or single file) |
-| `--output` | required | Output vault directory |
-| `--ocr-lang` | `pol+eng` | OCR language(s) |
-| `--dpi` | `300` | DPI for image/PDF rendering |
-| `--copy-originals` | false | Copy source files into the vault's `_attachments/` |
-| `--no-extract-images` | — | Disable detection/inline placement of embedded images (DOCX/PPTX/PDF) |
-| `--no-inline-images` | — | Extract embedded images but collect them in a trailing "Embedded images" section instead of inline |
-| `--ocr-max-side` | `4000` | Downscale images/tiles so the longest side is at most this many pixels before OCR (0 = no limit) |
-| `--ocr-psm` | `0` | Tesseract page-segmentation mode (`--psm`); 0 = Tesseract default |
-| `--process-pool-xml` | false | Convert DOCX/XLSX/PPTX in a process pool instead of threads (bypasses the GIL for large files) |
-| `--update-mode` | `overwrite` | `overwrite` / `changed_only` / `skip` |
-| `--quiet` | false | Suppress progress messages, errors only |
-| `--tags` | — | Comma-separated tags applied to every file |
-| `--moc` | false | Generate Map of Content (`_index.md`) notes |
-| `--folder-tags` | false | Derive tags from folder hierarchy |
-| `--folder-tags-depth` | `1` | How many folder levels to use for folder tags |
-| `--title-dot-replacement` | — | Replace dots in the note title with this string (e.g. `_`); the file extension is always stripped regardless |
-| `--template-dir` | — | Directory with custom `{{placeholder}}` templates |
-| `--ai-endpoint` | — | OpenAI-compatible API endpoint for AI features |
-| `--ai-key` | — | API key for the AI endpoint (prefer the `ALLTOMD_AI_KEY` env var) |
-| `--ai-model` | — | Model name for the AI endpoint |
-| `--ai-auto-tags` | false | Auto-generate tags using the AI endpoint |
-| `--ai-auto-summary` | false | Auto-generate summaries using the AI endpoint |
+```bash
+alltomd ./documents report.pdf "scans/**/*.jpg" --output ./vault \
+  --ocr-lang pol+eng --copy-originals --update-mode changed_only \
+  --tags "important, 2024" --attr project=Alpha \
+  --moc --folder-tags --folder-tags-depth 2 \
+  --ai-tags --ai-summary            # local Ollama/LM Studio if running, else skipped
+```
 
-The CLI installs a `SIGINT` handler for graceful cancellation, logs to a rotating
-`alltomd.log` (`ALLTOMD_LOG_DIR` to override the location), and exits with code `2` if any
-file errored, `130` if interrupted, `0` otherwise.
+Every option of the desktop app has a CLI flag (drawing mode, custom attributes, AI preset,
+tag mode, context length, Tesseract path…). Useful extras:
+
+| Option | Purpose |
+|--------|---------|
+| `--app-settings` | Reuse the settings saved by the desktop app; explicit flags still win |
+| `--config FILE` | Reuse a JSON file from the app's "Export settings" |
+| `--include` / `--exclude GLOB`, `--ext pdf,docx` | Pick which files of a tree to convert |
+| `--json` | Machine-readable report on stdout (per-file status, output path, OCR, tags, errors) |
+| `--stdout` | Print the Markdown itself (no `--output` needed — nothing is kept on disk) |
+| `--dry-run` | List what would be converted, write nothing |
+| `--check` | Tesseract + installed OCR languages, LibreOffice, running local LLMs |
+| `--ai-preset auto\|ollama\|lmstudio\|openai\|custom` | AI backend; `auto` (default) skips AI when no local server runs |
+
+Full option table: [`.claude/skills/alltomd/reference.md`](.claude/skills/alltomd/reference.md) or `alltomd --help`.
+The older `--source DIR --output DIR` syntax and `--ai-auto-tags/--ai-auto-summary` still work.
+
+The CLI installs a `SIGINT` handler for graceful cancellation and logs to a rotating
+`alltomd.log` in `%LOCALAPPDATA%\AllTOMd\logs` (`~/.local/state/alltomd` elsewhere;
+`ALLTOMD_LOG_DIR` overrides). Exit codes: `0` ok, `1` invalid arguments/paths, `2` some files
+failed, `3` `--ai-required` but no AI backend, `130` interrupted.
+
+### 🤖 Using AllTOMd from AI agents (Claude Code, Codex)
+
+[`.claude/skills/alltomd/`](.claude/skills/alltomd/SKILL.md) is an [Agent Skill](https://agentskills.io) that
+teaches coding agents to convert documents with AllTOMd instead of ad-hoc PyMuPDF/python-docx
+code: which mode to use (`--stdout --json` for a few files, a vault + `--json` report for
+batches), how AI falls back, how to read the report and exit codes.
+
+Install the `alltomd` command first, then copy the skill folder:
+
+| Agent | Skill location |
+|-------|----------------|
+| Claude Code | `~/.claude/skills/alltomd/` (all projects) or `<project>/.claude/skills/alltomd/` |
+| Codex CLI / app | `~/.codex/skills/alltomd/` |
+
+The skill needs an agent that can run local commands. Chat apps whose tools run in a cloud
+sandbox (e.g. Claude Desktop chat) can't reach a locally installed CLI.
 
 ---
 

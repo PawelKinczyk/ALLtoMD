@@ -46,12 +46,7 @@ class DropLineEdit(QLineEdit):
 # Mapping: combo index → preset key (language-independent)
 _AI_PRESET_KEYS = ["custom", "openai", "ollama", "lmstudio"]
 
-AI_PRESETS = {
-    "openai":   {"endpoint": "https://api.openai.com/v1", "model": "gpt-4o"},
-    "ollama":   {"endpoint": "http://localhost:11434/v1", "model": "llama3"},
-    "lmstudio": {"endpoint": "http://localhost:1234/v1", "model": "local-model"},
-    "custom":   {"endpoint": "", "model": ""},
-}
+from app.utils.llm import AI_PRESETS  # noqa: E402 — shared with the CLI
 
 
 class SetupTab(QWidget):
