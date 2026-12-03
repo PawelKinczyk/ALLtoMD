@@ -2,8 +2,55 @@
 
 from __future__ import annotations
 
+import re
+
 from app.models.file_item import FileItem
 from app.converters.base import BaseConverter, ConvertResult
+
+
+# RTF code page numbers (\ansicpgN) → Python codec names. Only the common
+# Windows code pages are mapped; anything else falls back to cp1252, which is
+# what striprtf itself defaults to.
+_RTF_CODEPAGES = {
+    437: "cp437", 850: "cp850", 874: "cp874", 932: "cp932", 936: "gbk",
+    949: "cp949", 950: "cp950",
+    1250: "cp1250", 1251: "cp1251", 1252: "cp1252", 1253: "cp1253",
+    1254: "cp1254", 1255: "cp1255", 1256: "cp1256", 1257: "cp1257",
+    1258: "cp1258",
+    10000: "mac_roman", 65001: "utf-8",
+}
+
+
+def _rtf_codepage(raw: bytes) -> int | None:
+    """Return the code page declared by ``\\ansicpgN`` in an RTF header."""
+    m = re.search(rb"\\ansicpg(\d+)", raw[:4096])
+    return int(m.group(1)) if m else None
+
+
+def _rtf_encoding(raw: bytes) -> str:
+    """Pick the text encoding to read the RTF bytes with.
+
+    Modern RTF (Word 2007+) escapes non-ASCII as ``\\uN`` and stores a pure
+    ASCII header declaring ``\\ansicpg65001``. Legacy files store raw bytes in
+    an ANSI code page, so the declared ``\\ansicpgN`` is correct for those.
+    UTF-8 is tried first only when no code page is declared — decoding such a
+    file as cp1252 would mangle it. Files with ``\\uN`` escapes decode
+    identically under any single-byte codec.
+    """
+    cp = _rtf_codepage(raw)
+    if cp is not None:
+        return _RTF_CODEPAGES.get(cp, "cp1252")
+    try:
+        raw.decode("utf-8")
+        return "utf-8"
+    except UnicodeDecodeError:
+        return "cp1252"
+
+
+def _striprtf_encoding(raw: bytes) -> str:
+    """Encoding name to hand striprtf for ``\\'hh`` hex-escape interpretation."""
+    cp = _rtf_codepage(raw)
+    return _RTF_CODEPAGES.get(cp, "cp1252") if cp is not None else "cp1252"
 
 
 class TextConverter(BaseConverter):
@@ -81,8 +128,9 @@ class TextConverter(BaseConverter):
     def _convert_rtf(self, item: FileItem) -> ConvertResult:
         try:
             from striprtf.striprtf import rtf_to_text
-            rtf_text = item.source_path.read_text(encoding="utf-8", errors="replace")
-            content = rtf_to_text(rtf_text)
+            raw = item.source_path.read_bytes()
+            rtf_text = raw.decode(_rtf_encoding(raw), errors="replace")
+            content = rtf_to_text(rtf_text, encoding=_striprtf_encoding(raw))
             if not content.strip():
                 content = "*Pusty dokument RTF.*"
             return ConvertResult(content=content, ocr_used=False, pages=1)
