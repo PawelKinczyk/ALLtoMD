@@ -889,6 +889,126 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         LANG_PL: "⚠ Pliki nieobsługiwane (załączone jako notatki referencyjne)",
         LANG_EN: "⚠ Unsupported files (attached as reference notes)",
     },
+    "sync.new": {
+        LANG_PL: 'Nowy',
+        LANG_EN: 'New',
+    },
+    "sync.changed": {
+        LANG_PL: 'Zmieniony',
+        LANG_EN: 'Changed',
+    },
+    "sync.unchanged": {
+        LANG_PL: 'Bez zmian',
+        LANG_EN: 'Unchanged',
+    },
+    "sync.manual": {
+        LANG_PL: 'Zaktualizowana ręcznie',
+        LANG_EN: 'Updated manually',
+    },
+    "sync.manual_tip": {
+        LANG_PL: 'Notatka została zaktualizowana z innego pliku (spoza folderu lub ze skrzynki vaultu). Starsza wersja ze źródła jej nie nadpisze.',
+        LANG_EN: 'The note was updated from another file (outside the folder or from the vault inbox). The older source version will not overwrite it.',
+    },
+    "sync.unsupported": {
+        LANG_PL: 'Nieobsługiwany',
+        LANG_EN: 'Unsupported',
+    },
+    "sync.remove": {
+        LANG_PL: 'Do usunięcia',
+        LANG_EN: 'To remove',
+    },
+    "sync.remove_tip": {
+        LANG_PL: 'Plik źródłowy tej notatki został usunięty. Zaznaczona notatka i jej załączniki trafią do .trash/ w vaulcie.',
+        LANG_EN: "The source file of this note was deleted. If checked, the note and its attachments are moved to the vault's .trash/.",
+    },
+    "sync.inbox": {
+        LANG_PL: 'Skrzynka vaultu',
+        LANG_EN: 'Vault inbox',
+    },
+    "sync.external": {
+        LANG_PL: 'Spoza folderu',
+        LANG_EN: 'From elsewhere',
+    },
+    "sync.replaces": {
+        LANG_PL: 'Zastąpi notatkę',
+        LANG_EN: 'Replaces note',
+    },
+    "sync.summary": {
+        LANG_PL: 'Nowe: {} · Zmienione: {} · Bez zmian: {} · Do usunięcia: {}',
+        LANG_EN: 'New: {} · Changed: {} · Unchanged: {} · To remove: {}',
+    },
+    "progress.inbox": {
+        LANG_PL: '📥 Skrzynka vaultu',
+        LANG_EN: '📥 Vault inbox',
+    },
+    "progress.inbox_tip": {
+        LANG_PL: 'Znajdź dokumenty (PDF, DOCX, …) wrzucone bezpośrednio do vaultu i skonwertuj je na miejscu — oryginał trafi do _attachments/',
+        LANG_EN: 'Find documents (PDF, DOCX, …) dropped directly into the vault and convert them in place — the original goes to _attachments/',
+    },
+    "progress.add_external": {
+        LANG_PL: '➕ Dodaj pliki z zewnątrz…',
+        LANG_EN: '➕ Add files from elsewhere…',
+    },
+    "progress.add_external_tip": {
+        LANG_PL: 'Dodaj pliki spoza folderu źródłowego (np. z Pobranych) do wybranego folderu vaultu albo zastąp nimi istniejącą notatkę',
+        LANG_EN: 'Add files from outside the source folder (e.g. Downloads) to a vault folder, or replace an existing note with one',
+    },
+    "dialog.inbox_empty": {
+        LANG_PL: 'Skrzynka vaultu jest pusta',
+        LANG_EN: 'Vault inbox is empty',
+    },
+    "dialog.inbox_empty_msg": {
+        LANG_PL: 'Nie znaleziono w vaulcie nieskonwertowanych dokumentów.',
+        LANG_EN: 'No unconverted documents were found in the vault.',
+    },
+    "dialog.pick_files": {
+        LANG_PL: 'Wybierz pliki do dodania',
+        LANG_EN: 'Choose files to add',
+    },
+    "dialog.place_title": {
+        LANG_PL: 'Gdzie umieścić notatki?',
+        LANG_EN: 'Where should the notes go?',
+    },
+    "dialog.place_msg": {
+        LANG_PL: 'Wybierz folder w vaulcie dla {} plików albo zastąp istniejącą notatkę (tylko dla jednego pliku).',
+        LANG_EN: 'Choose a vault folder for {} file(s), or replace an existing note (single file only).',
+    },
+    "dialog.place_folder": {
+        LANG_PL: 'Folder w vaulcie…',
+        LANG_EN: 'Vault folder…',
+    },
+    "dialog.place_replace": {
+        LANG_PL: 'Zastąp notatkę…',
+        LANG_EN: 'Replace note…',
+    },
+    "dialog.pick_vault_folder": {
+        LANG_PL: 'Wybierz folder w vaulcie',
+        LANG_EN: 'Choose a folder in the vault',
+    },
+    "dialog.pick_note": {
+        LANG_PL: 'Wybierz notatkę do zastąpienia',
+        LANG_EN: 'Choose the note to replace',
+    },
+    "dialog.outside_vault": {
+        LANG_PL: 'Poza vaultem',
+        LANG_EN: 'Outside the vault',
+    },
+    "dialog.outside_vault_msg": {
+        LANG_PL: 'Wybrana ścieżka nie leży w folderze wyjściowym (vaulcie).',
+        LANG_EN: 'The chosen path is not inside the output folder (vault).',
+    },
+    "dialog.confirm_prune": {
+        LANG_PL: 'Usuwanie notatek',
+        LANG_EN: 'Removing notes',
+    },
+    "dialog.confirm_prune_msg": {
+        LANG_PL: '{} notatek, których pliki źródłowe zostały usunięte, zostanie przeniesionych (z załącznikami) do folderu .trash/ w vaulcie. Kontynuować?',
+        LANG_EN: "{} note(s) whose source files were deleted will be moved (with attachments) to the vault's .trash/ folder. Continue?",
+    },
+    "log.pruned": {
+        LANG_PL: 'Przeniesiono do .trash: {}',
+        LANG_EN: 'Moved to .trash: {}',
+    },
 }
 
 _settings: QSettings | None = None

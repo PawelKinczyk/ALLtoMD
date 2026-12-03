@@ -100,6 +100,8 @@ class MainWindow(QMainWindow):
         self.progress_tab.cancel_convert_requested.connect(self._on_cancel_convert)
         self.progress_tab.preview_requested.connect(self._on_preview_requested)
         self.progress_tab.file_dropped.connect(self._on_file_dropped)
+        self.progress_tab.inbox_requested.connect(self._on_inbox_requested)
+        self.progress_tab.add_external_requested.connect(self._on_add_external)
 
         # Preview tab signals
         self.preview_tab.back_btn.clicked.connect(self._on_back_to_conversion)
@@ -195,11 +197,16 @@ class MainWindow(QMainWindow):
         self.status.showMessage(tr("status.scanning", self._current_lang))
         self.progress_tab.reset()
 
-        self._scanner = ScannerThread(source_dir)
+        self._pending_orphans = []
+        self._scanner = ScannerThread(source_dir, self.setup_tab.output_dir())
+        self._scanner.orphans_found.connect(self._on_orphans_found)
         self._scanner.scan_progress.connect(self._on_scan_progress)
         self._scanner.scan_finished.connect(self._on_scan_finished)
         self._scanner.scan_cancelled.connect(self._on_scan_cancelled)
         self._scanner.start()
+
+    def _on_orphans_found(self, orphans: list):
+        self._pending_orphans = orphans
 
     def _on_scan_progress(self, msg: str):
         self.status.showMessage(msg)
@@ -215,8 +222,12 @@ class MainWindow(QMainWindow):
                         "skip": DrawingMode.SKIP}
             default_mode = mode_map[mode_str]
 
-            self.progress_tab.set_summary(items, default_mode)
             self.progress_tab.set_output_dir(self.setup_tab.output_dir())
+            self.progress_tab.set_summary(
+                items, default_mode,
+                uncheck_unchanged=self.setup_tab.update_mode() != "overwrite",
+            )
+            self.progress_tab.set_orphans(getattr(self, "_pending_orphans", []))
             self.ribbon.set_current_index(1)   # switch to conversion tab
             self.stack.setCurrentIndex(1)
             self.status.showMessage(
@@ -255,13 +266,43 @@ class MainWindow(QMainWindow):
 
         # Only convert checked items
         checked_items = self.progress_tab.checked_items()
-        if not checked_items:
+        orphans = self.progress_tab.checked_orphans()
+        if not checked_items and not orphans:
             QMessageBox.information(self,
                                     tr("dialog.no_files", self._current_lang),
                                     tr("dialog.no_files_msg", self._current_lang))
             return
 
         output_dir.mkdir(parents=True, exist_ok=True)
+
+        # Notes whose source file was deleted → vault .trash/ (before converting,
+        # so the MOC generated afterwards no longer lists them).
+        self._pruned = []
+        if orphans:
+            answer = QMessageBox.question(
+                self, tr("dialog.confirm_prune", self._current_lang),
+                tr("dialog.confirm_prune_msg", self._current_lang).format(len(orphans)),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            from app.core.vault import prune
+            self._pruned = prune(output_dir, orphans)
+            for p in self._pruned:
+                self.progress_tab.append_log(
+                    tr("log.pruned", self._current_lang).format(p["note"]), "warn")
+
+        if not checked_items:
+            if self.setup_tab.generate_moc():
+                from app.utils.moc import generate_moc_notes
+                generate_moc_notes(output_dir, log_callback=self.progress_tab.append_log)
+            self._on_convert_finished({"files": [], "pruned": self._pruned})
+            return
+
+        # Inbox / external items carry their own vault placement; a source
+        # folder is only needed for scanned items.
+        source_dir = source_dir or output_dir
 
         self._converter = ConverterThread(
             items=checked_items,
@@ -310,6 +351,8 @@ class MainWindow(QMainWindow):
 
     def _on_convert_finished(self, result: dict | None = None):
         self._converter = None
+        if result is not None and getattr(self, "_pruned", None):
+            result = {**result, "pruned": self._pruned}
         self.progress_tab.on_finished(result)
         self.status.showMessage(tr("status.convert_done", self._current_lang))
 
@@ -340,6 +383,7 @@ class MainWindow(QMainWindow):
         item = classify_file(path)
         if not item:
             return
+        self._place_outside_item(item)
 
         self._items.append(item)
 
@@ -356,15 +400,114 @@ class MainWindow(QMainWindow):
 
         self.status.showMessage(f"Dodano plik: {path.name}")
 
+    def _place_outside_item(self, item: FileItem) -> None:
+        """A dropped file from outside the source folder goes to the vault root."""
+        source_dir = self.setup_tab.source_dir()
+        try:
+            inside = source_dir is not None and item.source_path.resolve().is_relative_to(
+                source_dir.resolve())
+        except OSError:
+            inside = False
+        if not inside:
+            item.vault_rel = Path(item.source_path.name)
+            item.origin = "external"
+
+    def _default_drawing_mode(self) -> DrawingMode:
+        return {"full": DrawingMode.FULL, "right_side": DrawingMode.RIGHT_SIDE,
+                "skip": DrawingMode.SKIP}[self.setup_tab.drawing_mode_str()]
+
+    def _add_items_to_tree(self, items: list[FileItem]) -> None:
+        mode = self._default_drawing_mode()
+        known = {it.source_path for it in self._items}
+        new = [it for it in items if it.source_path not in known]
+        self._items.extend(new)
+        self.progress_tab.set_output_dir(self.setup_tab.output_dir())
+        for it in new:
+            it.drawing_mode = mode
+            self.progress_tab.add_item(it, mode)
+        self.ribbon.set_current_index(1)
+        self.stack.setCurrentIndex(1)
+
+    def _require_output_dir(self) -> Path | None:
+        out = self.setup_tab.output_dir()
+        if not out:
+            QMessageBox.warning(self, tr("dialog.no_output_dir", self._current_lang),
+                                tr("dialog.no_output_dir_msg", self._current_lang))
+        return out
+
+    def _on_inbox_requested(self):
+        """Raw documents dropped into the vault → convert in place."""
+        out = self._require_output_dir()
+        if not out:
+            return
+        from app.core import vault
+        items = vault.inbox_items(out)
+        if not items:
+            QMessageBox.information(self, tr("dialog.inbox_empty", self._current_lang),
+                                    tr("dialog.inbox_empty_msg", self._current_lang))
+            return
+        self._add_items_to_tree(items)
+
+    def _on_add_external(self):
+        """Files from outside the source folder → chosen vault folder or note."""
+        from PyQt6.QtWidgets import QFileDialog
+        L = self._current_lang
+        out = self._require_output_dir()
+        if not out:
+            return
+        files, _ = QFileDialog.getOpenFileNames(self, tr("dialog.pick_files", L))
+        if not files:
+            return
+        paths = [Path(f) for f in files]
+
+        box = QMessageBox(self)
+        box.setWindowTitle(tr("dialog.place_title", L))
+        box.setText(tr("dialog.place_msg", L).format(len(paths)))
+        folder_btn = box.addButton(tr("dialog.place_folder", L), QMessageBox.ButtonRole.AcceptRole)
+        replace_btn = None
+        if len(paths) == 1:
+            replace_btn = box.addButton(tr("dialog.place_replace", L), QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        clicked = box.clickedButton()
+
+        from app.core import vault
+        out_res = out.resolve()
+        if clicked is folder_btn:
+            d = QFileDialog.getExistingDirectory(self, tr("dialog.pick_vault_folder", L), str(out))
+            if not d:
+                return
+            try:
+                into = Path(d).resolve().relative_to(out_res)
+            except ValueError:
+                QMessageBox.warning(self, tr("dialog.outside_vault", L),
+                                    tr("dialog.outside_vault_msg", L))
+                return
+            items = vault.external_items(paths, out, into=into)
+        elif replace_btn is not None and clicked is replace_btn:
+            note, _ = QFileDialog.getOpenFileName(self, tr("dialog.pick_note", L), str(out),
+                                                  "Markdown (*.md)")
+            if not note:
+                return
+            try:
+                note_rel = Path(note).resolve().relative_to(out_res)
+            except ValueError:
+                QMessageBox.warning(self, tr("dialog.outside_vault", L),
+                                    tr("dialog.outside_vault_msg", L))
+                return
+            items = vault.external_items(paths, out, replace_note=note_rel)
+        else:
+            return
+        self._add_items_to_tree(items)
+
     # ------------------------------------------------------------------ #
     #  Preview (single-file conversion)
     # ------------------------------------------------------------------ #
 
     def _on_preview_requested(self, item: FileItem):
         """Run a quick single-file conversion and show the result in the preview tab."""
-        source_dir = self.setup_tab.source_dir()
-        if not source_dir:
-            return
+        # Inbox/external files may have no scanned source folder.
+        source_dir = self.setup_tab.source_dir() or item.source_path.parent
 
         self.preview_tab.show_loading(item.source_path.name)
 

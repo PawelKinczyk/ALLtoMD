@@ -36,7 +36,8 @@ python main.py
 ### Uruchomienie (CLI — bez GUI)
 
 ```bash
-python cli.py --source ./dokumenty --output ./vault --ocr-lang pol+eng --moc
+python cli.py ./dokumenty --output ./vault --ocr-lang pol+eng --moc
+# lub, po `pipx install .`:  alltomd ./dokumenty --output ./vault --json
 ```
 
 ### Budowanie exe
@@ -206,7 +207,7 @@ uruchomiony bezekranowo.
 - Zaszyfrowane lokalne przechowywanie klucza API
 
 ### Automatyzacja
-- **CLI** — `python cli.py --source ... --output ...` do cronów / skryptów / serwerów headless
+- **CLI** — `alltomd ŚCIEŻKA... --output ...` do cronów / skryptów / serwerów headless / agentów AI
 - **MOC** — automatyczne indeksy folderów `_index.md` z linkami wiki
 - **Raport konwersji** — `_conversion_report.md` zapisywany po każdym uruchomieniu
 
@@ -224,54 +225,86 @@ uruchomiony bezekranowo.
 
 ## ⌨️ CLI
 
+Zainstaluj polecenie `alltomd` (sam silnik, bez PyQt6) — albo uruchamiaj `python cli.py`
+z repo z tymi samymi argumentami:
+
 ```bash
-python cli.py \
-  --source ./dokumenty \
-  --output ./vault \
-  --ocr-lang pol+eng \
-  --copy-originals \
-  --update-mode changed_only \
-  --tags "wazne, 2024" \
-  --moc \
-  --folder-tags \
-  --folder-tags-depth 2 \
-  --ai-endpoint "http://localhost:11434/v1" \
-  --ai-model "llama3" \
-  --ai-auto-tags \
-  --ai-auto-summary
+pipx install .            # lub: pip install .
 ```
 
-### Opcje CLI
+Dowolna mieszanka plików, folderów i wzorców glob (w cudzysłowie), konwertowana w jednej partii:
 
-| Opcja | Domyślnie | Opis |
-|--------|---------|--------------|
-| `--source` | wymagane | Katalog źródłowy (lub pojedynczy plik) |
-| `--output` | wymagane | Katalog wyjściowy vaultu |
-| `--ocr-lang` | `pol+eng` | Język(i) OCR |
-| `--dpi` | `300` | DPI dla renderowania obrazów/PDF |
-| `--copy-originals` | false | Kopiuj pliki źródłowe do `_attachments/` vaultu |
-| `--no-extract-images` | — | Wyłącz wykrywanie/umieszczanie osadzonych obrazów (DOCX/PPTX/PDF) |
-| `--no-inline-images` | — | Wyciągaj osadzone obrazy, ale zbierz je wszystkie w sekcji "Osadzone obrazy" na końcu notatki zamiast inline |
-| `--ocr-max-side` | `4000` | Zmniejszaj obrazy tak, by najdłuższy bok miał maks. tyle pikseli przed OCR (0 = bez limitu) |
-| `--ocr-psm` | `0` | Tryb segmentacji strony Tesseract (`--psm`); 0 = domyślny Tesseract |
-| `--process-pool-xml` | false | Konwertuj DOCX/XLSX/PPTX w puli procesów zamiast w wątkach (omija GIL dla dużych plików) |
-| `--update-mode` | `overwrite` | `overwrite` / `changed_only` / `skip` |
-| `--quiet` | false | Wycisz komunikaty postępu, tylko błędy |
-| `--tags` | — | Tagi rozdzielone przecinkiem, stosowane do każdego pliku |
-| `--moc` | false | Generuj notatki Map of Content (`_index.md`) |
-| `--folder-tags` | false | Wyprowadzaj tagi z hierarchii folderów |
-| `--folder-tags-depth` | `1` | Ile poziomów folderów użyć do tagów folderowych |
-| `--title-dot-replacement` | — | Zastąp kropki w tytule notatki tym stringiem (np. `_`); rozszerzenie pliku zawsze jest usuwane niezależnie |
-| `--template-dir` | — | Katalog z własnymi szablonami `{{placeholder}}` |
-| `--ai-endpoint` | — | Endpoint API zgodny z OpenAI dla funkcji AI |
-| `--ai-key` | — | Klucz API dla endpointu AI (preferuj zmienną środowiskową `ALLTOMD_AI_KEY`) |
-| `--ai-model` | — | Nazwa modelu dla endpointu AI |
-| `--ai-auto-tags` | false | Automatycznie generuj tagi przez endpoint AI |
-| `--ai-auto-summary` | false | Automatycznie generuj podsumowania przez endpoint AI |
+```bash
+alltomd ./dokumenty raport.pdf "skany/**/*.jpg" --output ./vault \
+  --ocr-lang pol+eng --copy-originals --update-mode changed_only \
+  --tags "wazne, 2024" --attr projekt=Alfa \
+  --moc --folder-tags --folder-tags-depth 2 \
+  --ai-tags --ai-summary            # lokalna Ollama/LM Studio, jeśli działa; inaczej pomijane
+```
 
-CLI instaluje handler `SIGINT` do bezpiecznego anulowania, loguje do rotowanego pliku
-`alltomd.log` (`ALLTOMD_LOG_DIR`, by zmienić lokalizację) i kończy z kodem `2`, jeśli
-jakikolwiek plik zakończył się błędem, `130` jeśli przerwano, `0` w pozostałych przypadkach.
+Każda opcja z aplikacji desktopowej ma flagę CLI (tryb rysunków, własne atrybuty, preset AI,
+tryb tagów, długość kontekstu, ścieżka Tesseracta…). Przydatne dodatki:
+
+| Opcja | Do czego |
+|-------|----------|
+| `--app-settings` | Użyj ustawień zapisanych przez aplikację desktopową; jawne flagi i tak wygrywają |
+| `--config PLIK` | Użyj pliku JSON z „Eksportuj ustawienia” w aplikacji |
+| `--include` / `--exclude GLOB`, `--ext pdf,docx` | Wybór plików z drzewa folderów |
+| `--json` | Raport maszynowy na stdout (status każdego pliku, ścieżka wyniku, OCR, tagi, błędy) |
+| `--stdout` | Wypisz sam Markdown (bez `--output` — nic nie zostaje na dysku) |
+| `--dry-run` | Pokaż, co zostałoby skonwertowane, nic nie zapisuj |
+| `--check` | Tesseract + zainstalowane języki OCR, LibreOffice, działające lokalne modele |
+| `--ai-preset auto\|ollama\|lmstudio\|openai\|custom` | Backend AI; `auto` (domyślny) pomija AI, gdy nie działa żaden lokalny serwer |
+
+Pełna tabela opcji: [`.claude/skills/alltomd/reference.md`](.claude/skills/alltomd/reference.md) lub `alltomd --help`.
+Stara składnia `--source KATALOG --output KATALOG` oraz `--ai-auto-tags/--ai-auto-summary` nadal działa.
+
+CLI instaluje handler `SIGINT` do bezpiecznego anulowania i loguje do rotowanego pliku
+`alltomd.log` w `%LOCALAPPDATA%\AllTOMd\logs` (`~/.local/state/alltomd` na innych systemach;
+`ALLTOMD_LOG_DIR` zmienia lokalizację). Kody wyjścia: `0` ok, `1` błędne argumenty/ścieżki,
+`2` część plików z błędem, `3` `--ai-required`, a brak backendu AI, `130` przerwano.
+
+### 🔄 Utrzymywanie vaultu w aktualności
+
+AllTOMd prowadzi rejestr notatek, które zapisał: `<vault>/.alltomd/manifest.json`, czyli plik
+źródłowy każdej notatki, skąd pochodzi i które załączniki do niej należą. Dzięki temu
+aktualizacje są bezpieczne:
+
+| Sytuacja | Aplikacja desktopowa | CLI |
+|----------|----------------------|-----|
+| Nowe / zmienione / usunięte pliki w folderze źródłowym | Po **Skanuj** lista pokazuje *Nowy*, *Zmieniony*, *Bez zmian* i czerwone wiersze *Do usunięcia*. Odznaczone wiersze są pomijane; zaznaczone *Do usunięcia* trafiają z załącznikami do `.trash/` w vaulcie | `--sync` (= `--update-mode changed_only --prune`) |
+| Podgląd zmian bez zapisu | sama lista po skanowaniu | `--status` |
+| Plik z innego miejsca (np. Pobrane) | **➕ Dodaj pliki z zewnątrz…** → folder w vaulcie | `--into FOLDER_W_VAULCIE` |
+| Nowsza wersja dokumentu pod inną nazwą | **➕ Dodaj pliki…** → *Zastąp notatkę…* | `--replace sciezka/notatka.md` |
+| Ktoś wrzucił surowy PDF/DOCX prosto do vaultu | **📥 Skrzynka vaultu** — notatka powstaje obok, plik trafia do `_attachments/` | `--inbox` |
+
+Usuwane mogą być tylko notatki, które AllTOMd skonwertował ze skanowanego folderu — ręcznie
+pisane notatki są nietykalne. Notatka zaktualizowana z pliku spoza folderu lub ze skrzynki
+jest oznaczona *Zaktualizowana ręcznie* i **nie zostanie cofnięta** przez starszą kopię
+w folderze źródłowym (`--override-manual`, by wymusić). Kopie oryginałów w `_attachments/` są
+teraz odświeżane przy zmianie źródła. Notatki skonwertowane przed tą wersją są dopisywane do
+rejestru przy pierwszej synchronizacji.
+
+Synchronizacja z harmonogramu (Harmonogram zadań Windows, cron):
+`alltomd D:\Dokumenty -o D:\Vault --sync --inbox --app-settings --json --quiet`
+
+### 🤖 AllTOMd dla agentów AI (Claude Code, Codex)
+
+[`.claude/skills/alltomd/`](.claude/skills/alltomd/SKILL.md) to [Agent Skill](https://agentskills.io), który uczy
+agentów konwertować dokumenty przez AllTOMd zamiast pisać kod z PyMuPDF/python-docx: kiedy
+użyć `--stdout --json` (kilka plików), a kiedy vaultu z raportem `--json` (partie), jak działa
+fallback AI, jak czytać raport i kody wyjścia.
+
+Najpierw zainstaluj polecenie `alltomd`, potem skopiuj folder skilla:
+
+| Agent | Lokalizacja skilla |
+|-------|--------------------|
+| Claude Code | `~/.claude/skills/alltomd/` (wszystkie projekty) lub `<projekt>/.claude/skills/alltomd/` |
+| Codex CLI / aplikacja | `~/.codex/skills/alltomd/` |
+
+Skill wymaga agenta, który może uruchamiać lokalne polecenia. Aplikacje czatowe, których
+narzędzia działają w chmurowym sandboksie (np. czat w Claude Desktop), nie dosięgną lokalnie
+zainstalowanego CLI.
 
 ---
 

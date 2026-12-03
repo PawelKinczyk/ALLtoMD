@@ -35,6 +35,9 @@ def generate_moc_notes(
         # Skip special directories and files with underscore prefix
         if set(rel.parts) & _SKIP_DIRS:
             continue
+        # .trash (pruned notes), .alltomd, .obsidian — never part of the index
+        if any(part.startswith(".") for part in rel.parts[:-1]):
+            continue
         if rel.name.startswith(_SKIP_PREFIXES):
             continue
         folder = rel.parent

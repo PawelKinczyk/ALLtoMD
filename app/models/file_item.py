@@ -45,3 +45,13 @@ class FileItem:
     error: str = ""
     converted: bool = False
     supported: bool = True   # False for unrecognized file extensions
+    # Where the note goes, relative to the vault, *including the source file
+    # name* (the .md path is this with the suffix swapped). None = mirror the
+    # source's path relative to the scanned folder. Set for files added from
+    # outside the source folder, inbox files and explicit replacements.
+    vault_rel: Path | None = None
+    # "batch" (scanned source folder), "external" (added from elsewhere) or
+    # "inbox" (raw document found inside the vault itself).
+    origin: str = "batch"
+    # Sync preview: "new" | "changed" | "unchanged" | "manual" | "" (unknown)
+    sync_status: str = ""
