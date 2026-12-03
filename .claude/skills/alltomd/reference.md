@@ -71,6 +71,21 @@ Precedence: built-in defaults < `--app-settings` < `--config FILE` < explicit fl
 | `--ai-max-chars N` | 32000 | Characters sent to the model per document |
 | `--ai-required` | off | Exit 3 instead of skipping AI when unavailable |
 
+## Vault sync & updates
+
+| Option | Meaning |
+|--------|---------|
+| `--sync` | `--update-mode changed_only` + `--prune`: convert new/changed, skip unchanged, remove notes whose source was deleted |
+| `--prune` | Move notes whose source file is gone (and their attachments) to `<vault>/.trash/alltomd-<time>/` |
+| `--hard-delete` | With `--prune`/`--sync`: delete instead of moving to `.trash/` |
+| `--inbox` | Also convert raw documents placed inside the vault (in place; file moved to `_attachments/`). Works without PATH |
+| `--into VAULT_DIR` | Place notes for the given files into this vault folder (files from outside the source) |
+| `--replace NOTE.md` | Convert the single given file into this existing note (keeps the note's name/place) |
+| `--override-manual` | Let a sync overwrite notes updated via `--into`/`--replace`/`--inbox` |
+| `--status` | Report only: `--sync --inbox --dry-run` |
+
+Register: `<vault>/.alltomd/manifest.json` (note → source, origin `batch`/`external`/`inbox`, attachments).
+
 ## Output modes
 
 | Option | Meaning |

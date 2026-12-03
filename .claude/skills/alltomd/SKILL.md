@@ -73,7 +73,38 @@ alltomd ./docs --output ./vault --moc --folder-tags --folder-tags-depth 2 --copy
 alltomd ./docs --output ./vault --tags "client-x,2026" --attr project=Alpha --attr status=draft --json
 ```
 
-## 4. AI tags & summaries (optional, local-first)
+## 4. Updating an existing vault
+
+AllTOMd tracks the notes it wrote in `<vault>/.alltomd/manifest.json`, so updates are safe:
+
+```bash
+# What changed since the last run? (writes nothing)
+alltomd ./docs -o ./vault --status --json
+#   files[].sync_status: new | changed | unchanged | manual; to_remove: notes whose source is gone
+
+# Apply: convert new + changed, skip unchanged, move removed-source notes to <vault>/.trash/
+alltomd ./docs -o ./vault --sync --json
+
+# Raw documents someone dropped straight into the vault → note next to it, file to _attachments/
+alltomd -o ./vault --inbox --json
+
+# A file from elsewhere (e.g. a download) into a vault folder
+alltomd ~/Downloads/regulamin.pdf -o ./vault --into Klienci/X --json
+
+# A newer version (any file name) replacing an existing note
+alltomd ~/Downloads/umowa_v2.pdf -o ./vault --replace Klienci/X/umowa.md --json
+```
+
+- Prune only ever removes notes AllTOMd converted from that source folder; hand-written
+  notes are never touched, and removal goes to `.trash/` (recoverable) unless `--hard-delete`.
+  Show the user `--status` output before running `--sync` if many notes would be removed.
+- A note updated with `--into`/`--replace`/`--inbox` is reported as `manual` / `kept_manual`
+  by later syncs and is **not** reverted by the older source copy. Use `--override-manual`
+  only if the user explicitly wants the source folder version back.
+- Pass the same conversion options as the original run (or `--app-settings`), otherwise
+  re-converted notes may differ in layout.
+
+## 5. AI tags & summaries (optional, local-first)
 
 Add `--ai-tags` and/or `--ai-summary`. Backend selection (`--ai-preset`, default `auto`):
 
@@ -91,7 +122,7 @@ Add `--ai-required` only when AI output is mandatory (exit code 3 instead of ski
 
 Don't enable AI unless the user wants tags/summaries — it is much slower than conversion.
 
-## 5. Reading the result
+## 6. Reading the result
 
 `--json` prints one JSON object on stdout (progress/warnings go to stderr):
 
@@ -109,14 +140,15 @@ Don't enable AI unless the user wants tags/summaries — it is much slower than 
 ```
 
 `files[].status`: `converted`, `reference` (archive/unsupported binary → note with link to
-the original), `unchanged` / `skipped_exists` (update modes), `unsupported_legacy` (`.ppt` —
+the original), `unchanged` / `skipped_exists` (update modes), `kept_manual` (note was updated
+from another file and is protected), `unsupported_legacy` (`.ppt` —
 ask the user to re-save as `.pptx`), `unsupported`, `error`.
 
 Exit codes: `0` ok · `1` bad arguments/paths (JSON has `"status": "error"`) · `2` some files
 failed (others were converted — report which) · `3` `--ai-required` but no AI backend ·
 `130` interrupted.
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 - `missing_languages` non-empty or "OCR language not installed" warning → re-run with an
   installed language from `--check`, or tell the user to add the tessdata file.

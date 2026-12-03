@@ -51,6 +51,19 @@ _DRAWING_MODE_I18N = {
 
 DRAWING_MODE_OPTIONS = ["full", "right_side", "skip"]
 
+# Sync preview: status → (i18n key, colour)
+_SYNC_STATUS = {
+    "new":         ("sync.new", "#4fc3f7"),
+    "changed":     ("sync.changed", "#ffb74d"),
+    "unchanged":   ("sync.unchanged", "#9e9e9e"),
+    "manual":      ("sync.manual", "#ce93d8"),
+    "unsupported": ("sync.unsupported", "#ff4444"),
+}
+
+# Tree item data role holding an OrphanNote (rows for notes to remove);
+# Qt.ItemDataRole.UserRole holds the FileItem of normal rows.
+ORPHAN_ROLE = Qt.ItemDataRole.UserRole + 1
+
 # Colors for file types
 FILE_TYPE_COLORS = {
     FileType.PDF_TEXT:  "#4fc3f7",
@@ -120,6 +133,8 @@ class ProgressTab(QWidget):
     cancel_convert_requested = pyqtSignal()
     preview_requested = pyqtSignal(object)
     file_dropped = pyqtSignal(object)
+    inbox_requested = pyqtSignal()
+    add_external_requested = pyqtSignal()
 
     COL_CHECK = 0
     COL_NAME = 1
@@ -191,6 +206,16 @@ class ProgressTab(QWidget):
         self.invert_btn.clicked.connect(self._invert_selection)
         sel_toolbar.addWidget(self.invert_btn)
 
+        self.inbox_btn = QPushButton(tr("progress.inbox", L))
+        self.inbox_btn.setToolTip(tr("progress.inbox_tip", L))
+        self.inbox_btn.clicked.connect(self.inbox_requested)
+        sel_toolbar.addWidget(self.inbox_btn)
+
+        self.add_external_btn = QPushButton(tr("progress.add_external", L))
+        self.add_external_btn.setToolTip(tr("progress.add_external_tip", L))
+        self.add_external_btn.clicked.connect(self.add_external_requested)
+        sel_toolbar.addWidget(self.add_external_btn)
+
         sel_toolbar.addStretch()
 
         # Unsupported hint
@@ -214,7 +239,7 @@ class ProgressTab(QWidget):
         self.tree.setColumnWidth(self.COL_PAGES, 50)
         self.tree.setColumnWidth(self.COL_SIZE, 65)
         self.tree.setColumnWidth(self.COL_DRAWING_MODE, 150)
-        self.tree.setColumnWidth(self.COL_STATUS, 50)
+        self.tree.setColumnWidth(self.COL_STATUS, 130)
         self.tree.setAlternatingRowColors(True)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tree.setRootIsDecorated(False)
@@ -319,6 +344,10 @@ class ProgressTab(QWidget):
         self.select_all_btn.setText(tr("progress.select_all", L))
         self.deselect_all_btn.setText(tr("progress.deselect_all", L))
         self.invert_btn.setText(tr("progress.invert", L))
+        self.inbox_btn.setText(tr("progress.inbox", L))
+        self.inbox_btn.setToolTip(tr("progress.inbox_tip", L))
+        self.add_external_btn.setText(tr("progress.add_external", L))
+        self.add_external_btn.setToolTip(tr("progress.add_external_tip", L))
         self.start_btn.setText(tr("progress.start", L))
         self.cancel_btn.setText(tr("progress.cancel", L))
         self.open_output_btn.setText(tr("progress.open_output", L))
@@ -338,6 +367,10 @@ class ProgressTab(QWidget):
 
     def _apply_filter(self):
         """Filter tree by text (filename) and selected file type."""
+        for tree_item, combo in getattr(self, "_pending_widgets", []):
+            if tree_item.treeWidget() is self.tree:
+                self.tree.setItemWidget(tree_item, self.COL_DRAWING_MODE, combo)
+        self._pending_widgets = []
         self._filter_text = self.filter_edit.text().lower().strip()
         idx = self.type_filter_combo.currentIndex()
         self._filter_type = self.type_filter_combo.itemData(idx)
@@ -396,9 +429,20 @@ class ProgressTab(QWidget):
         else:
             self.unsupported_hint.setVisible(False)
 
-        self.stats_label.setText(
-            tr("progress.stats_format", L).format(str(total), str(checked), unsup_str)
-        )
+        text = tr("progress.stats_format", L).format(str(total), str(checked), unsup_str)
+        counts: dict[str, int] = {}
+        for i in range(total):
+            ti = self.tree.topLevelItem(i)
+            fi = ti.data(0, Qt.ItemDataRole.UserRole)
+            if fi is not None and getattr(fi, "sync_status", ""):
+                counts[fi.sync_status] = counts.get(fi.sync_status, 0) + 1
+            elif ti.data(0, ORPHAN_ROLE) is not None:
+                counts["remove"] = counts.get("remove", 0) + 1
+        if counts:
+            text += "  |  " + tr("sync.summary", L).format(
+                counts.get("new", 0), counts.get("changed", 0),
+                counts.get("unchanged", 0), counts.get("remove", 0))
+        self.stats_label.setText(text)
         self.start_btn.setEnabled(checked > 0)
 
     # ------------------------------------------------------------------ #
@@ -417,73 +461,47 @@ class ProgressTab(QWidget):
     #  Public API
     # ------------------------------------------------------------------ #
 
-    def set_summary(self, items: list[FileItem], default_mode: DrawingMode = DrawingMode.FULL):
+    def set_summary(self, items: list[FileItem], default_mode: DrawingMode = DrawingMode.FULL,
+                    uncheck_unchanged: bool = False):
+        """Fill the tree. ``uncheck_unchanged`` pre-unchecks files the sync
+        preview found unchanged (nothing to do in "changed only" mode)."""
         self._items = items
         self.tree.clear()
-        L = self._lang
-
+        self._uncheck_unchanged = uncheck_unchanged
         for item in items:
-            tree_item = QTreeWidgetItem()
-            tree_item.setCheckState(self.COL_CHECK, Qt.CheckState.Checked)
-            tree_item.setText(self.COL_NAME, item.source_path.name)
-            tree_item.setText(self.COL_TYPE, self._file_type_label(item.file_type))
-            tree_item.setText(self.COL_PAGES, str(item.page_count))
-            tree_item.setText(self.COL_SIZE, self._format_size(item.size_bytes))
-            tree_item.setText(self.COL_STATUS, "")
-            tree_item.setData(0, Qt.ItemDataRole.UserRole, item)
-
-            # File type color
-            color = FILE_TYPE_COLORS.get(item.file_type, "#ffffff")
-            tree_item.setForeground(self.COL_TYPE, QColor(color))
-
-            # Visual indicator: colored left border via first-column background
-            indicator = QColor(color)
-            indicator.setAlpha(40)
-            tree_item.setBackground(self.COL_NAME, indicator)
-
-            # Unsupported files: dim, italic, disabled checkbox
-            if not item.supported:
-                dim = QColor("#666666")
-                tree_item.setForeground(self.COL_NAME, dim)
-                tree_item.setForeground(self.COL_TYPE, dim)
-                tree_item.setForeground(self.COL_PAGES, dim)
-                tree_item.setForeground(self.COL_SIZE, dim)
-                font = tree_item.font(self.COL_NAME)
-                font.setItalic(True)
-                tree_item.setFont(self.COL_NAME, font)
-                tree_item.setText(self.COL_NAME, f"⚠ {item.source_path.name}")
-
-            if item.is_large_format:
-                if item.supported:
-                    tree_item.setText(self.COL_NAME, f"📐 {item.source_path.name}")
-                item.drawing_mode = default_mode
-                combo = QComboBox()
-                for mode_key in DRAWING_MODE_OPTIONS:
-                    combo.addItem(self._drawing_mode_label(mode_key), mode_key)
-                combo.setCurrentIndex(DRAWING_MODE_OPTIONS.index(item.drawing_mode.value))
-                combo.currentIndexChanged.connect(
-                    lambda idx, it=item, cb=combo: self._on_drawing_mode_changed(it, cb)
-                )
-                self.tree.setItemWidget(tree_item, self.COL_DRAWING_MODE, combo)
-
-            if item.error:
-                tree_item.setForeground(self.COL_NAME, QColor("#ff4444"))
-                tree_item.setToolTip(self.COL_NAME, item.error)
-
-            self.tree.addTopLevelItem(tree_item)
-
+            self.tree.addTopLevelItem(self._build_row(item, default_mode))
         self.progress_bar.setMaximum(len(items) or 1)
         self.progress_bar.setValue(0)
         self._apply_filter()
 
     def add_item(self, item: FileItem, default_mode: DrawingMode = DrawingMode.FULL):
+        self.tree.addTopLevelItem(self._build_row(item, default_mode))
+        self._apply_filter()
+
+    def _build_row(self, item: FileItem, default_mode: DrawingMode) -> QTreeWidgetItem:
+        L = self._lang
         tree_item = QTreeWidgetItem()
-        tree_item.setCheckState(self.COL_CHECK, Qt.CheckState.Checked)
-        tree_item.setText(self.COL_NAME, item.source_path.name)
+        checked = True
+        if item.sync_status == "manual" or (
+            item.sync_status == "unchanged" and getattr(self, "_uncheck_unchanged", False)
+        ):
+            checked = False
+        tree_item.setCheckState(
+            self.COL_CHECK, Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        name = item.source_path.name
+        if item.origin == "inbox":
+            name = f"📥 {name}"
+        elif item.origin == "external":
+            name = f"➕ {name}"
+        tree_item.setText(self.COL_NAME, name)
+        if item.vault_rel is not None:
+            tree_item.setToolTip(
+                self.COL_NAME,
+                f"{item.source_path}\n→ {Path(item.vault_rel).with_suffix('.md').as_posix()}")
         tree_item.setText(self.COL_TYPE, self._file_type_label(item.file_type))
         tree_item.setText(self.COL_PAGES, str(item.page_count))
         tree_item.setText(self.COL_SIZE, self._format_size(item.size_bytes))
-        tree_item.setText(self.COL_STATUS, "")
+        self._set_sync_status(tree_item, item)
         tree_item.setData(0, Qt.ItemDataRole.UserRole, item)
 
         color = FILE_TYPE_COLORS.get(item.file_type, "#ffffff")
@@ -494,10 +512,8 @@ class ProgressTab(QWidget):
 
         if not item.supported:
             dim = QColor("#666666")
-            tree_item.setForeground(self.COL_NAME, dim)
-            tree_item.setForeground(self.COL_TYPE, dim)
-            tree_item.setForeground(self.COL_PAGES, dim)
-            tree_item.setForeground(self.COL_SIZE, dim)
+            for col in (self.COL_NAME, self.COL_TYPE, self.COL_PAGES, self.COL_SIZE):
+                tree_item.setForeground(col, dim)
             font = tree_item.font(self.COL_NAME)
             font.setItalic(True)
             tree_item.setFont(self.COL_NAME, font)
@@ -514,14 +530,59 @@ class ProgressTab(QWidget):
             combo.currentIndexChanged.connect(
                 lambda idx, it=item, cb=combo: self._on_drawing_mode_changed(it, cb)
             )
-            self.tree.setItemWidget(tree_item, self.COL_DRAWING_MODE, combo)
+            # The widget can only be set once the row is in the tree.
+            self._pending_widgets = getattr(self, "_pending_widgets", [])
+            self._pending_widgets.append((tree_item, combo))
 
         if item.error:
             tree_item.setForeground(self.COL_NAME, QColor("#ff4444"))
             tree_item.setToolTip(self.COL_NAME, item.error)
+        return tree_item
 
-        self.tree.addTopLevelItem(tree_item)
+    def _set_sync_status(self, tree_item: QTreeWidgetItem, item: FileItem):
+        L = self._lang
+        if item.origin == "inbox":
+            key, color = "sync.inbox", "#80cbc4"
+        elif item.origin == "external":
+            exists = (self._output_dir is not None and item.vault_rel is not None
+                      and (self._output_dir / Path(item.vault_rel).with_suffix(".md")).exists())
+            key, color = ("sync.replaces", "#ffb74d") if exists else ("sync.external", "#80cbc4")
+        elif item.sync_status in _SYNC_STATUS:
+            key, color = _SYNC_STATUS[item.sync_status]
+        else:
+            tree_item.setText(self.COL_STATUS, "")
+            return
+        tree_item.setText(self.COL_STATUS, tr(key, L))
+        tree_item.setForeground(self.COL_STATUS, QColor(color))
+        if item.sync_status == "manual":
+            tree_item.setToolTip(self.COL_STATUS, tr("sync.manual_tip", L))
+
+    def set_orphans(self, orphans: list):
+        """Add rows for notes whose source file was deleted (checked = remove)."""
+        L = self._lang
+        for o in orphans:
+            ti = QTreeWidgetItem()
+            ti.setCheckState(self.COL_CHECK, Qt.CheckState.Checked)
+            ti.setText(self.COL_NAME, f"🗑 {o.note_rel}")
+            ti.setToolTip(self.COL_NAME, o.source)
+            ti.setText(self.COL_TYPE, "—")
+            ti.setText(self.COL_STATUS, tr("sync.remove", L))
+            ti.setToolTip(self.COL_STATUS, tr("sync.remove_tip", L))
+            red = QColor("#ff6b6b")
+            ti.setForeground(self.COL_NAME, red)
+            ti.setForeground(self.COL_STATUS, red)
+            ti.setData(0, ORPHAN_ROLE, o)
+            self.tree.addTopLevelItem(ti)
         self._apply_filter()
+
+    def checked_orphans(self) -> list:
+        out = []
+        for i in range(self.tree.topLevelItemCount()):
+            ti = self.tree.topLevelItem(i)
+            o = ti.data(0, ORPHAN_ROLE)
+            if o is not None and ti.checkState(self.COL_CHECK) == Qt.CheckState.Checked:
+                out.append(o)
+        return out
 
     def _on_drawing_mode_changed(self, item: FileItem, combo: QComboBox):
         mode_str = combo.currentData()
@@ -596,6 +657,8 @@ class ProgressTab(QWidget):
         self.select_all_btn.setEnabled(False)
         self.deselect_all_btn.setEnabled(False)
         self.invert_btn.setEnabled(False)
+        self.inbox_btn.setEnabled(False)
+        self.add_external_btn.setEnabled(False)
 
     def on_finished(self, result: dict | None = None):
         L = self._lang
@@ -609,7 +672,41 @@ class ProgressTab(QWidget):
         self.select_all_btn.setEnabled(True)
         self.deselect_all_btn.setEnabled(True)
         self.invert_btn.setEnabled(True)
+        self.inbox_btn.setEnabled(True)
+        self.add_external_btn.setEnabled(True)
+        self._mark_results(result)
         self.append_log(tr("progress.conversion_done_log", L), "info")
+
+    def _mark_results(self, result: dict | None):
+        """Show per-file outcome (✓ / ✗ / ⏭) from ConversionPipeline's result["files"]."""
+        if not result:
+            return
+        by_source = {f["source"]: f for f in result.get("files", [])}
+        pruned = {p["note"] for p in result.get("pruned", [])}
+        for i in range(self.tree.topLevelItemCount()):
+            ti = self.tree.topLevelItem(i)
+            o = ti.data(0, ORPHAN_ROLE)
+            if o is not None:
+                if o.note_rel in pruned:
+                    ti.setText(self.COL_STATUS, "🗑 ✓")
+                    # Done — don't offer it again on the next run.
+                    ti.setCheckState(self.COL_CHECK, Qt.CheckState.Unchecked)
+                    ti.setFlags(ti.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
+                continue
+            fi = ti.data(0, Qt.ItemDataRole.UserRole)
+            f = by_source.get(str(fi.source_path)) if fi else None
+            if not f:
+                continue
+            if f["status"] in ("converted", "reference"):
+                ti.setText(self.COL_STATUS, "✓")
+                ti.setForeground(self.COL_STATUS, QColor("#00cc44"))
+            elif f["status"] == "error":
+                ti.setText(self.COL_STATUS, "✗")
+                ti.setForeground(self.COL_STATUS, QColor("#ff4444"))
+                ti.setToolTip(self.COL_STATUS, f.get("error", ""))
+            else:
+                ti.setText(self.COL_STATUS, "⏭ " + f["status"])
+                ti.setForeground(self.COL_STATUS, QColor("#9e9e9e"))
 
     def reset(self):
         self.start_btn.setEnabled(False)

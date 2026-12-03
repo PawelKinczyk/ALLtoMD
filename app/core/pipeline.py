@@ -23,6 +23,29 @@ import os as _os
 MAX_WORKERS = max(2, (_os.cpu_count() or 4) - 1)
 
 
+def _copy_if_changed(src: Path, dest: Path) -> None:
+    """Copy *src* to *dest* unless an identical copy (size + mtime) is there.
+
+    copy2 preserves mtime, so a refreshed source is detected on the next run —
+    previously a stale original stayed in _attachments/ forever.
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        s, d = src.stat(), dest.stat()
+        if s.st_size == d.st_size and int(s.st_mtime) == int(d.st_mtime):
+            return
+    except OSError:
+        pass
+    shutil.copy2(src, dest)
+
+
+def _safe_hash(path: Path) -> str:
+    try:
+        return file_sha256(path)
+    except OSError:
+        return ""
+
+
 class ConversionPipeline:
     """Pure-Python conversion pipeline — no Qt signals, uses callbacks instead."""
 
@@ -55,6 +78,8 @@ class ConversionPipeline:
         title_dot_replacement: str = "",
         template_dir: Path | None = None,
         dpi: int = 300,
+        track: bool = True,
+        override_manual: bool = False,
         # Callbacks (replace Qt signals)
         on_progress: Callable[[int, int, str], None] | None = None,
         on_log: Callable[[str, str], None] | None = None,
@@ -85,6 +110,14 @@ class ConversionPipeline:
         self.title_dot_replacement = title_dot_replacement
         self.template_dir = template_dir
         self.dpi = dpi
+        # Vault register (.alltomd/manifest.json) — provenance of every note,
+        # used for sync/prune and to protect manually updated notes.
+        self.track = track
+        self.override_manual = override_manual
+        self._manifest = None
+        if track:
+            from app.core.vault import Manifest
+            self._manifest = Manifest.load(output_dir)
 
         self.on_progress = on_progress or (lambda *a: None)
         self.on_log = on_log or (lambda *a: None)
@@ -177,6 +210,13 @@ class ConversionPipeline:
 
                 self.on_progress(completed, total, item.source_path.name)
 
+        if self._manifest is not None:
+            try:
+                self._update_manifest(file_results)
+            except Exception as e:
+                self.on_log(f"Błąd zapisu rejestru vaultu: {e}", "warn")
+                logger.warning("Manifest update error: %s", e)
+
         # Generate MOC index notes after all items are converted
         if self.generate_moc and not self.is_cancelled():
             try:
@@ -208,6 +248,47 @@ class ConversionPipeline:
             "files": file_results,
         }
 
+    def _update_manifest(self, file_results: list[dict]) -> None:
+        """Record provenance of every note written (or confirmed) in this run,
+        and move attachments the new version no longer produces to .trash."""
+        from app.core.vault import trash_paths
+
+        by_source = {str(it.source_path): it for it in self.items}
+        stale: list[str] = []
+        for r in file_results:
+            item = by_source.get(r["source"])
+            if item is None:
+                continue
+            status = r["status"]
+            note_rel = self._md_path(item).relative_to(self.output_dir)
+            old = self._manifest.get(note_rel) or {}
+            if status in ("converted", "reference"):
+                new_att = self._details.get(item.source_path, {}).get("attachments", [])
+                stale += [a for a in old.get("attachments", []) if a not in new_att]
+            elif status in ("unchanged", "skipped_exists") and (self.output_dir / note_rel).exists():
+                # Adopt notes converted before tracking existed; keep known attachments.
+                if old and old.get("source") == str(item.source_path):
+                    continue
+                new_att = old.get("attachments", [])
+            else:
+                continue
+            source = item.source_path
+            if item.origin == "inbox":
+                # The raw file was moved — the original now lives in _attachments/.
+                att = self._attachment_rel_str(item)
+                source = self.output_dir / att if att else source
+            self._manifest.record(
+                note_rel, source=source, origin=item.origin,
+                root=None if item.origin != "batch" else self.source_dir.resolve(),
+                source_hash=_safe_hash(item.source_path if item.source_path.exists() else source),
+                attachments=new_att,
+            )
+        if stale:
+            removed = trash_paths(self.output_dir, sorted(set(stale)))
+            if removed:
+                self.on_log(f"Przeniesiono {len(removed)} nieaktualnych załączników do .trash", "info")
+        self._manifest.save()
+
     def _file_result(self, item: FileItem, status: str, error: str = "") -> dict:
         """Build the machine-readable per-file entry for ``result["files"]``."""
         details = self._details.get(item.source_path, {})
@@ -231,36 +312,41 @@ class ConversionPipeline:
     #  Path helpers
     # ------------------------------------------------------------------ #
 
-    def _rel(self, path: Path) -> Path:
-        return path.relative_to(self.source_dir)
+    def _rel(self, item: FileItem) -> Path:
+        """Vault-relative path of the item (with its source file name)."""
+        if item.vault_rel is not None:
+            return Path(item.vault_rel)
+        return item.source_path.relative_to(self.source_dir)
+
+    def _keeps_original(self, item: FileItem) -> bool:
+        # Inbox files are *moved* to _attachments/, so the note always links them.
+        return self.copy_originals or item.origin == "inbox"
 
     def _md_path(self, item: FileItem) -> Path:
-        rel = self._rel(item.source_path).with_suffix(".md")
+        rel = self._rel(item).with_suffix(".md")
         return self.output_dir / rel
 
     def _attachment_path(self, item: FileItem) -> Path | None:
-        if not self.copy_originals:
+        if not self._keeps_original(item):
             return None
-        rel = self._rel(item.source_path)
+        rel = self._rel(item)
         return self.output_dir / "_attachments" / rel
 
     def _attachment_rel_str(self, item: FileItem) -> str | None:
-        if not self.copy_originals:
+        if not self._keeps_original(item):
             return None
-        rel = self._rel(item.source_path)
+        rel = self._rel(item)
         return "_attachments/" + rel.as_posix()
 
     def _attachments_dir(self, item: FileItem) -> Path:
-        rel = self._rel(item.source_path)
+        rel = self._rel(item)
         return self.output_dir / "_attachments" / rel.parent
 
     def _copy_original(self, item: FileItem):
         dest = self._attachment_path(item)
         if dest is None:
             return
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if not dest.exists():
-            shutil.copy2(item.source_path, dest)
+        _copy_if_changed(item.source_path, dest)
 
     # ------------------------------------------------------------------ #
     #  Per-item dispatch
@@ -286,11 +372,20 @@ class ConversionPipeline:
 
         # --- Skip checks (before any conversion work — N-06 fix) ---
         md_path = self._md_path(item)
-        if self.update_mode == "skip" and md_path.exists():
+        if self._is_manually_updated(item):
+            self.on_log(
+                f"POMINIĘTO {item.source_path.name}: notatka zaktualizowana ręcznie "
+                "z innego pliku — wersja ze źródła nie nadpisze jej", "warn"
+            )
+            self._details[item.source_path] = {"status": "kept_manual"}
+            return "skipped"
+        # Inbox files are always converted: the raw file must leave the vault tree.
+        if self.update_mode == "skip" and md_path.exists() and item.origin != "inbox":
             self.on_log(f"POMINIĘTO {item.source_path.name}", "warn")
             self._details[item.source_path] = {"status": "skipped_exists"}
             return "skipped"
-        if self.update_mode == "changed_only" and not self._has_changed(item):
+        if (self.update_mode == "changed_only" and item.origin != "inbox"
+                and not self._has_changed(item)):
             self.on_log(f"POMINIĘTO (bez zmian) {item.source_path.name}", "info")
             self._details[item.source_path] = {"status": "unchanged"}
             return "skipped"
@@ -309,16 +404,37 @@ class ConversionPipeline:
         # Convert paths from att_dir-relative to output_dir-relative
         if embedded:
             att_dir = self._attachments_dir(item)
-            embedded = [str(att_dir.relative_to(self.output_dir) / p) for p in embedded]
+            # as_posix: Obsidian links need "/" — str() gave "\\" on Windows.
+            embedded = [(att_dir.relative_to(self.output_dir) / p).as_posix() for p in embedded]
             self.on_attachment(len(embedded), item.source_path.name)
 
         self._enrich_and_write(item, result.content, ocr_used=result.ocr_used,
                                pages=result.pages, embedded_images=embedded)
 
-        if self.copy_originals:
+        if self._keeps_original(item):
             self._copy_original(item)
+            att = self._attachment_rel_str(item)
+            if att:
+                self._details[item.source_path].setdefault("attachments", []).append(att)
+
+        if item.origin == "inbox":
+            # The raw file now lives in _attachments/ — take it out of the vault tree.
+            try:
+                item.source_path.unlink()
+            except OSError as e:
+                self.on_log(f"Nie usunięto pliku ze skrzynki {item.source_path.name}: {e}", "warn")
 
         return "converted"
+
+    def _is_manually_updated(self, item: FileItem) -> bool:
+        """True if the note was last written from a *different*, manually added
+        file (external/inbox) — a folder sync must not revert it."""
+        if self._manifest is None or self.override_manual or item.origin != "batch":
+            return False
+        from app.core.vault import MANUAL_ORIGINS
+        entry = self._manifest.get(self._md_path(item).relative_to(self.output_dir))
+        return bool(entry and entry.get("origin") in MANUAL_ORIGINS
+                    and entry.get("source") != str(item.source_path))
 
     def _run_converter(self, item: FileItem, converter, converter_kwargs: dict):
         """Run the converter, offloading XML-heavy work to a process pool when enabled.
@@ -363,7 +479,7 @@ class ConversionPipeline:
         md_path.parent.mkdir(parents=True, exist_ok=True)
 
         title = make_title(item.source_path.stem, self.title_dot_replacement)
-        source_rel = self._rel(item.source_path).as_posix()
+        source_rel = self._rel(item).as_posix()
         att_rel = self._attachment_rel_str_always(item)
 
         # Compute depth for relative attachment path
@@ -383,7 +499,7 @@ class ConversionPipeline:
         folder_tags: list[str] = []
         if self.folder_tags_enabled:
             try:
-                rel = self._rel(item.source_path)
+                rel = self._rel(item)
                 parts = rel.parent.parts[:self.folder_tags_depth]
                 folder_tags = [p.lower().replace(" ", "_") for p in parts if p]
             except Exception:
@@ -426,6 +542,9 @@ class ConversionPipeline:
         )
 
         md_path.write_text(md, encoding="utf-8")
+        self._details[item.source_path] = {
+            "attachments": [self._attachment_rel_str_always(item)],
+        }
         self.on_log(f"REF  {item.source_path.name}", "info")
         logger.info("Reference note: %s", item.source_path)
 
@@ -433,15 +552,13 @@ class ConversionPipeline:
 
     def _copy_original_always(self, item: FileItem):
         """Copy source file to _attachments/ — always, ignoring copy_originals flag."""
-        rel = self._rel(item.source_path)
+        rel = self._rel(item)
         dest = self.output_dir / "_attachments" / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if not dest.exists():
-            shutil.copy2(item.source_path, dest)
+        _copy_if_changed(item.source_path, dest)
 
     def _attachment_rel_str_always(self, item: FileItem) -> str:
         """Return vault-relative attachment path — always, ignoring copy_originals flag."""
-        rel = self._rel(item.source_path)
+        rel = self._rel(item)
         return "_attachments/" + rel.as_posix()
 
     # ------------------------------------------------------------------ #
@@ -505,7 +622,7 @@ class ConversionPipeline:
         folder_tags: list[str] = []
         if self.folder_tags_enabled:
             try:
-                rel = self._rel(item.source_path)
+                rel = self._rel(item)
                 parts = rel.parent.parts[:self.folder_tags_depth]
                 folder_tags = [p.lower().replace(" ", "_") for p in parts if p]
             except Exception:
@@ -530,6 +647,7 @@ class ConversionPipeline:
         self._details[item.source_path] = {
             "ocr_used": ocr_used,
             "pages": pages,
+            "attachments": [Path(p).as_posix() for p in (embedded_images or [])],
             "images": len(embedded_images or []),
             "tags": all_tags,
             "summary": summary,
@@ -560,7 +678,7 @@ class ConversionPipeline:
 
         md_path.parent.mkdir(parents=True, exist_ok=True)
         title = make_title(item.source_path.stem, self.title_dot_replacement)
-        source_rel = self._rel(item.source_path).as_posix()
+        source_rel = self._rel(item).as_posix()
         att_rel = self._attachment_rel_str(item)
 
         # Compute depth of the .md file relative to output_dir

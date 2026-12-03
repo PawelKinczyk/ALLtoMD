@@ -262,6 +262,30 @@ The CLI installs a `SIGINT` handler for graceful cancellation and logs to a rota
 `ALLTOMD_LOG_DIR` overrides). Exit codes: `0` ok, `1` invalid arguments/paths, `2` some files
 failed, `3` `--ai-required` but no AI backend, `130` interrupted.
 
+### 🔄 Keeping a vault up to date
+
+AllTOMd keeps a register of the notes it wrote in `<vault>/.alltomd/manifest.json`: each
+note's source file, where it came from and which attachments belong to it. That makes
+updates safe:
+
+| Situation | Desktop app | CLI |
+|-----------|-------------|-----|
+| New / changed / deleted files in the source folder | After **Scan**, the list shows *New*, *Changed*, *Unchanged* and red *To remove* rows. Unchecked rows are left alone; checked *To remove* notes go to the vault's `.trash/` with their attachments | `--sync` (= `--update-mode changed_only --prune`) |
+| See what would change without writing | the scan list itself | `--status` |
+| A file from elsewhere (e.g. Downloads) | **➕ Add files from elsewhere…** → vault folder | `--into VAULT_DIR` |
+| A newer version of a document, under another name | **➕ Add files…** → *Replace note…* | `--replace path/note.md` |
+| Someone dropped a raw PDF/DOCX straight into the vault | **📥 Vault inbox** — the note is created next to it, the file moves to `_attachments/` | `--inbox` |
+
+Only notes AllTOMd converted from the scanned folder can be removed; hand-written notes
+are never touched. A note updated from an external or inbox file is marked
+*Updated manually* and is **not reverted** by the older copy still in the source folder
+(`--override-manual` to force). Copied originals in `_attachments/` are now refreshed
+when the source changes. Notes converted before this version are adopted into the
+register on the first sync.
+
+Scheduled sync (Windows Task Scheduler, cron):
+`alltomd D:\Docs -o D:\Vault --sync --inbox --app-settings --json --quiet`
+
 ### 🤖 Using AllTOMd from AI agents (Claude Code, Codex)
 
 [`.claude/skills/alltomd/`](.claude/skills/alltomd/SKILL.md) is an [Agent Skill](https://agentskills.io) that

@@ -12,6 +12,11 @@ Usage:
     alltomd ./docs --output ./vault --ai-tags --ai-summary   # local LLM if running, else skipped
     alltomd ./docs --output ./vault --dry-run --json         # what would be converted
     alltomd --check --json                                   # OCR / LibreOffice / local LLM status
+    alltomd ./docs -o ./vault --sync --json                  # update changed, add new, trash removed
+    alltomd -o ./vault --inbox                               # convert raw PDFs/DOCX dropped into the vault
+    alltomd ~/Downloads/umowa.pdf -o ./vault --into Klienci/X        # add a file from elsewhere
+    alltomd ~/Downloads/umowa_v2.pdf -o ./vault --replace Klienci/X/umowa.md
+    alltomd ./docs -o ./vault --status --json                # what is new/changed/removed/in inbox
 
     (``python cli.py ...`` works the same without installing the package.)
 
@@ -225,6 +230,39 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--ai-required", action=B,
                    help="Fail with exit code 3 instead of skipping AI when no backend "
                         "is available")
+
+    g = p.add_argument_group("vault sync & updates")
+    g.add_argument("--sync", action="store_true",
+                   help="Synchronise the vault with the source: convert new and changed "
+                        "files, skip unchanged ones (--update-mode changed_only) and move "
+                        "notes whose source file was deleted to the vault's .trash/ "
+                        "(same as --update-mode changed_only --prune)")
+    g.add_argument("--prune", action="store_true",
+                   help="Move notes whose source file no longer exists (and their "
+                        "attachments) to <vault>/.trash/. Only notes AllTOMd converted "
+                        "from this source folder are affected, never hand-written notes.")
+    g.add_argument("--hard-delete", action="store_true",
+                   help="With --prune/--sync: delete instead of moving to .trash/")
+    g.add_argument("--inbox", action="store_true",
+                   help="Also convert raw documents (PDF, DOCX, XLSX, …) placed directly "
+                        "inside the --output vault: the note is created next to it (an "
+                        "existing note of the same name is updated) and the file is moved "
+                        "to _attachments/. Can be used without any PATH.")
+    g.add_argument("--into", metavar="VAULT_DIR",
+                   help="Put the notes for the given files into this vault folder "
+                        "(relative to --output) — for files from outside the source folder, "
+                        "e.g. a download. A note with the same name is replaced.")
+    g.add_argument("--replace", metavar="NOTE",
+                   help="Convert the single given file into this existing note "
+                        "(vault-relative .md path), e.g. a newer version with another "
+                        "file name. Old attachments of the note are moved to .trash/.")
+    g.add_argument("--override-manual", action="store_true",
+                   help="Let a folder sync overwrite notes that were updated from an "
+                        "external or inbox file (by default those are kept)")
+    g.add_argument("--status", action="store_true",
+                   help="Report only (no writes): which files are new / changed / "
+                        "unchanged, which notes would be removed, what is waiting in the "
+                        "vault inbox. Same as --sync --inbox --dry-run.")
 
     g = p.add_argument_group("output modes (for scripts and AI agents)")
     g.add_argument("--json", action="store_true",
@@ -443,14 +481,28 @@ def main(argv: list[str] | None = None) -> None:
     # ------------------------------------------------------------------
     # Inputs
     # ------------------------------------------------------------------
+    if args.status:
+        args.sync = args.inbox = args.dry_run = True
+    if args.sync:
+        args.prune = True
+        if args.update_mode is None:
+            opts["update_mode"] = "changed_only"
+
     raw_inputs = list(args.inputs or [])
-    if opts.get("source"):
+    if opts.get("source") and not (args.into or args.replace):
         raw_inputs.insert(0, str(opts["source"]))
-    if not raw_inputs:
+    if not raw_inputs and not args.inbox:
         parser.print_usage(sys.stderr)
-        fail("no input given — pass files/folders/patterns (or --source)")
+        fail("no input given — pass files/folders/patterns (or --source, or --inbox)")
+    if (args.into or args.replace) and args.prune:
+        fail("--prune/--sync work on a source folder; don't combine them with --into/--replace")
+    if args.into and args.replace:
+        fail("use either --into or --replace, not both")
 
     output: Path | None = opts["output"]
+    vault_ops = args.prune or args.inbox or args.into or args.replace
+    if vault_ops and output is None:
+        fail("--sync/--prune/--inbox/--into/--replace need --output (the vault)")
     temp_output = False
     if output is None:
         if args.stdout:
@@ -511,25 +563,70 @@ def main(argv: list[str] | None = None) -> None:
     # ------------------------------------------------------------------
     # Scan
     # ------------------------------------------------------------------
+    from app.core import vault as vault_mod
+
+    items: list = []
+    base_dir: Path = output.resolve() if output else Path.cwd()
     try:
-        inputs = expand_inputs(raw_inputs)
-        exclude_dirs = {output.resolve()} if output and not temp_output else set()
-        items, base_dir = collect_items(
-            inputs,
-            base_dir=opts["base_dir"],
-            selection=selection,
-            exclude_dirs=exclude_dirs,
-            drawing_mode=DrawingMode(opts["drawing_mode"]),
-            on_progress=None,
-            is_cancelled=lambda: _cancelled,
-        )
+        if raw_inputs:
+            inputs = expand_inputs(raw_inputs)
+            exclude_dirs = {output.resolve()} if output and not temp_output else set()
+            items, base_dir = collect_items(
+                inputs,
+                base_dir=opts["base_dir"],
+                selection=selection,
+                exclude_dirs=exclude_dirs,
+                drawing_mode=DrawingMode(opts["drawing_mode"]),
+                on_progress=None,
+                is_cancelled=lambda: _cancelled,
+            )
     except InputError as e:
         fail(str(e))
 
-    def md_path_for(src: Path) -> Path | None:
+    # Files from outside the source folder → explicit place in the vault.
+    if args.replace:
+        if len(items) != 1:
+            fail(f"--replace takes exactly one input file (got {len(items)})")
+        note = Path(args.replace)
+        if note.is_absolute():
+            try:
+                note = note.resolve().relative_to(output.resolve())
+            except ValueError:
+                fail(f"--replace note is not inside the vault {output}")
+        if note.suffix.lower() != ".md":
+            note = note.with_suffix(".md")
+        if not (output / note).exists():
+            print(f"Warning: {note.as_posix()} does not exist yet — it will be created",
+                  file=sys.stderr)
+        items[0].vault_rel = note.with_suffix(items[0].source_path.suffix)
+        items[0].origin = "external"
+    elif args.into:
+        into = Path(args.into)
+        if into.is_absolute() or ".." in into.parts:
+            fail("--into must be a folder path relative to the vault")
+        for it in items:
+            it.vault_rel = into / it.source_path.relative_to(base_dir)
+            it.origin = "external"
+
+    if args.inbox:
+        inbox = vault_mod.inbox_items(output)
+        for it in inbox:
+            it.drawing_mode = DrawingMode(opts["drawing_mode"])
+        items += inbox
+        if not raw_inputs:
+            base_dir = output.resolve()
+
+    def md_path_for(item) -> Path | None:
         if output is None or temp_output:
             return None
-        return output / src.relative_to(base_dir).with_suffix(".md")
+        return output / vault_mod.note_rel_for(item, base_dir)
+
+    sync_counts: dict[str, int] = {}
+    if output is not None and not temp_output and output.exists():
+        sync_counts = vault_mod.annotate_sync_status(
+            items, base_dir, output, override_manual=args.override_manual)
+    orphans = (vault_mod.find_orphans(output, base_dir)
+               if args.prune and raw_inputs and output.exists() else [])
 
     # ------------------------------------------------------------------
     # --dry-run: plan only
@@ -539,10 +636,12 @@ def main(argv: list[str] | None = None) -> None:
         files = []
         for it in items:
             by_type[it.file_type.value] = by_type.get(it.file_type.value, 0) + 1
-            out = md_path_for(it.source_path)
+            out = md_path_for(it)
             files.append({
                 "source": str(it.source_path),
                 "output": str(out) if out else None,
+                "origin": it.origin,
+                "sync_status": it.sync_status or None,
                 "file_type": it.file_type.value,
                 "supported": it.supported,
                 "pages": it.page_count,
@@ -554,16 +653,25 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps({
                 "status": "dry_run", "base_dir": str(base_dir),
                 "output": str(output) if output else None,
-                "total": len(items), "by_type": by_type, "files": files,
+                "total": len(items), "by_type": by_type,
+                "by_sync_status": sync_counts,
+                "to_remove": [o.to_dict() for o in orphans],
+                "files": files,
             }, ensure_ascii=False, indent=2))
         else:
             print(f"Base dir: {base_dir}")
             for f in files:
-                print(f"  [{f['file_type']}] {f['source']}"
+                tag = f["sync_status"] or f["file_type"]
+                print(f"  [{tag}] {f['source']}"
                       + (f"  -> {f['output']}" if f["output"] else "")
                       + (f"  ({f['note']})" if f["note"] else ""))
+            for o in orphans:
+                print(f"  [to remove] {o.note_rel}  (source gone: {o.source})")
             print(f"{len(items)} file(s): "
                   + ", ".join(f"{k}={v}" for k, v in sorted(by_type.items())))
+            if sync_counts:
+                print("Sync: " + ", ".join(f"{k}={v}" for k, v in sorted(sync_counts.items()))
+                      + (f", to remove={len(orphans)}" if args.prune else ""))
         sys.exit(EXIT_OK)
 
     # ------------------------------------------------------------------
@@ -607,12 +715,21 @@ def main(argv: list[str] | None = None) -> None:
                   f"{'+'.join(sorted(installed - {'osd'})) or 'eng'}.",
                   file=sys.stderr)
 
-    if not items:
+    # ------------------------------------------------------------------
+    # Prune (before converting, so MOC indexes reflect the removal)
+    # ------------------------------------------------------------------
+    pruned: list[dict] = []
+    if orphans:
+        pruned = vault_mod.prune(output, orphans, hard_delete=args.hard_delete)
+        say(f"Removed {len(pruned)} note(s) whose source was deleted"
+            + ("" if args.hard_delete else " → .trash/"))
+
+    if not items and not pruned:
         say("No supported files found.")
         if args.json:
             print(json.dumps({"status": "ok", "base_dir": str(base_dir),
                               "output": None if temp_output else str(output),
-                              "counts": {"total": 0}, "files": []}, indent=2))
+                              "counts": {"total": 0}, "pruned": [], "files": []}, indent=2))
         sys.exit(EXIT_OK)
 
     say(f"Found {len(items)} file(s) under {base_dir}. Converting…")
@@ -665,6 +782,8 @@ def main(argv: list[str] | None = None) -> None:
         folder_tags_depth=opts["folder_tags_depth"],
         title_dot_replacement=opts["title_dot_replacement"],
         template_dir=opts["template_dir"],
+        track=not temp_output,
+        override_manual=args.override_manual,
         on_progress=_progress,
         on_log=_log,
         is_cancelled=lambda: _cancelled,
@@ -706,7 +825,9 @@ def main(argv: list[str] | None = None) -> None:
                 "skipped": result["skipped"],
                 "errors": len(result["errors"]),
                 "by_status": status_counts,
+                "removed": len(pruned),
             },
+            "pruned": pruned,
             "files": files,
         }
         print(json.dumps(report, ensure_ascii=False, indent=2))

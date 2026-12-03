@@ -42,6 +42,7 @@ app/
 │   ├── batch.py         # Multi-input collection: files+dirs+globs → FileItems + common base dir, include/exclude/ext filters
 │   ├── settings.py      # Read GUI settings without PyQt6 (registry/QSettings or exported JSON) → CLI options
 │   ├── capabilities.py  # --check: Tesseract + languages, LibreOffice, local LLM servers, formats
+│   ├── vault.py         # Vault register (.alltomd/manifest.json), sync status, orphans/prune → .trash, inbox, external files
 │   └── search.py        # Full-text vault search (grep backend, pure-Python fallback)
 ├── models/file_item.py   # FileItem, FileType, DrawingMode
 ├── converters/           # Per-format converters (BaseConverter + registry)
@@ -113,6 +114,14 @@ The GUI (`main_window.py` → `workers/converter.py`) and the CLI (`cli.py`) bot
   and is shared with the GUI.
 - `ConversionPipeline.execute()` returns `files` (per-item status/output/ocr/tags/errors) in
   addition to the counts — the CLI's `--json` report is built from it.
+- Vault tracking (`app/core/vault.py`): `ConversionPipeline(track=True)` records every note in
+  `<vault>/.alltomd/manifest.json` (source, `origin` batch/external/inbox, attachments). Prune
+  only removes `origin == "batch"` notes whose source (under the synced base dir) is gone, and
+  moves them to `<vault>/.trash/alltomd-<stamp>/` — never hand-written notes. Notes last written
+  from an external/inbox file are skipped by batch syncs (`kept_manual`) unless
+  `override_manual=True`. `FileItem.vault_rel` places a file anywhere in the vault (external
+  files, inbox, `--replace`); inbox files are always converted and then removed from the vault
+  tree (original kept in `_attachments/`). MOC skips dot-folders (`.trash`, `.alltomd`).
 - `.claude/skills/alltomd/` is an Agent Skill (SKILL.md + reference.md) for Claude Code / Codex; keep
   it in sync with CLI flags.
 - `ROADMAP.md` (Polish) tracks completed/planned phases — good for understanding what exists and

@@ -67,7 +67,13 @@ class PreviewWorker(QThread):
                 ocr_used = result.ocr_used
 
             # Generate full markdown with frontmatter
-            source_rel = self.item.source_path.relative_to(self.source_dir).as_posix()
+            if self.item.vault_rel is not None:
+                source_rel = Path(self.item.vault_rel).as_posix()
+            else:
+                try:
+                    source_rel = self.item.source_path.relative_to(self.source_dir).as_posix()
+                except ValueError:
+                    source_rel = self.item.source_path.name
             md = generate_markdown(
                 title=make_title(self.item.source_path.stem, self.title_dot_replacement),
                 source_rel=source_rel,

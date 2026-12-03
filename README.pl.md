@@ -264,6 +264,30 @@ CLI instaluje handler `SIGINT` do bezpiecznego anulowania i loguje do rotowanego
 `ALLTOMD_LOG_DIR` zmienia lokalizację). Kody wyjścia: `0` ok, `1` błędne argumenty/ścieżki,
 `2` część plików z błędem, `3` `--ai-required`, a brak backendu AI, `130` przerwano.
 
+### 🔄 Utrzymywanie vaultu w aktualności
+
+AllTOMd prowadzi rejestr notatek, które zapisał: `<vault>/.alltomd/manifest.json`, czyli plik
+źródłowy każdej notatki, skąd pochodzi i które załączniki do niej należą. Dzięki temu
+aktualizacje są bezpieczne:
+
+| Sytuacja | Aplikacja desktopowa | CLI |
+|----------|----------------------|-----|
+| Nowe / zmienione / usunięte pliki w folderze źródłowym | Po **Skanuj** lista pokazuje *Nowy*, *Zmieniony*, *Bez zmian* i czerwone wiersze *Do usunięcia*. Odznaczone wiersze są pomijane; zaznaczone *Do usunięcia* trafiają z załącznikami do `.trash/` w vaulcie | `--sync` (= `--update-mode changed_only --prune`) |
+| Podgląd zmian bez zapisu | sama lista po skanowaniu | `--status` |
+| Plik z innego miejsca (np. Pobrane) | **➕ Dodaj pliki z zewnątrz…** → folder w vaulcie | `--into FOLDER_W_VAULCIE` |
+| Nowsza wersja dokumentu pod inną nazwą | **➕ Dodaj pliki…** → *Zastąp notatkę…* | `--replace sciezka/notatka.md` |
+| Ktoś wrzucił surowy PDF/DOCX prosto do vaultu | **📥 Skrzynka vaultu** — notatka powstaje obok, plik trafia do `_attachments/` | `--inbox` |
+
+Usuwane mogą być tylko notatki, które AllTOMd skonwertował ze skanowanego folderu — ręcznie
+pisane notatki są nietykalne. Notatka zaktualizowana z pliku spoza folderu lub ze skrzynki
+jest oznaczona *Zaktualizowana ręcznie* i **nie zostanie cofnięta** przez starszą kopię
+w folderze źródłowym (`--override-manual`, by wymusić). Kopie oryginałów w `_attachments/` są
+teraz odświeżane przy zmianie źródła. Notatki skonwertowane przed tą wersją są dopisywane do
+rejestru przy pierwszej synchronizacji.
+
+Synchronizacja z harmonogramu (Harmonogram zadań Windows, cron):
+`alltomd D:\Dokumenty -o D:\Vault --sync --inbox --app-settings --json --quiet`
+
 ### 🤖 AllTOMd dla agentów AI (Claude Code, Codex)
 
 [`.claude/skills/alltomd/`](.claude/skills/alltomd/SKILL.md) to [Agent Skill](https://agentskills.io), który uczy
