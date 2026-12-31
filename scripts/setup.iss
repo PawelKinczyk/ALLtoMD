@@ -1,6 +1,6 @@
 ; AllTOMd Inno Setup script
 #define MyAppName "AllTOMd"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "AllTOMd"
 #define MyAppURL "https://github.com/alltomd"
 #define MyAppExeName "AllTOMd.exe"

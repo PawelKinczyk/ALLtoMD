@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alltomd"
-version = "1.1.1"
+version = "1.2.0"
 description = "Bulk-convert documents (PDF, Office, images, e-mail, archives) into an Obsidian-flavoured Markdown vault, with OCR and optional AI tags/summaries."
 readme = "README.md"
 license = "AGPL-3.0-only"
